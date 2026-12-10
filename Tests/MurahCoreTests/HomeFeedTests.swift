@@ -96,6 +96,32 @@ private func fakeCache(_ dir: URL, log: RenderLog) -> ThumbnailCache {
 }
 
 @MainActor
+@Test func openingAFileListsItInRecentAndKeepsItsPosition() throws {
+    let dir = try tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let videos = try makeVideos(2, in: dir)
+    let store = LibraryStore(directory: dir.appendingPathComponent("store"))
+    let library = try Library(store: store)
+    library.recordProgress(videos[0].identity, position: 400, duration: 1000, now: at(1))
+    library.recordOpen(videos[1].identity, now: at(2))
+    try library.save()
+
+    let feed = HomeFeed(library: library, thumbnails: fakeCache(dir.appendingPathComponent("thumbs"), log: RenderLog()))
+    feed.refresh()
+    #expect(feed.recent.map(\.url) == [videos[1].url, videos[0].url])
+    #expect(feed.recent.first?.position == 0)
+    #expect(feed.continueWatching.map(\.url) == [videos[0].url])
+
+    library.recordOpen(videos[0].identity, now: at(3))
+    feed.refresh()
+    #expect(feed.recent.map(\.url) == [videos[0].url, videos[1].url])
+    #expect(feed.recent.first?.position == 400)
+    #expect(feed.recent.first?.duration == 1000)
+    #expect(library.resumeStart(for: videos[0].identity) == 400)
+    #expect(try Library(store: store).recentlyPlayed().map(\.identity) == [videos[1].identity, videos[0].identity])
+}
+
+@MainActor
 @Test func missingFilesAreHidden() throws {
     let dir = try tempDir()
     defer { try? FileManager.default.removeItem(at: dir) }

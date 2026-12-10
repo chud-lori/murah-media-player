@@ -61,7 +61,7 @@ scripts/bundle.sh            builds and signs dist-mac/Murah Player.app (package
 
 **Rendering.** libmpv render API with OpenGL inside a `CAOpenGLLayer`. Reasons: mpv has no Metal render backend (only OpenGL, software and D3D11 in `render.h`); `--wid` embedding is not supported for the macOS GPU backends; the software render API costs CPU. OpenGL is deprecated but still works on macOS 15, VideoToolbox hwdec interops through IOSurface, and `kCGLPFASupportsAutomaticGraphicsSwitching` keeps dual-GPU Macs on the integrated GPU. `GL_SILENCE_DEPRECATION` is set per target. `MPV_RENDER_PARAM_ADVANCED_CONTROL` is deliberately off: with it the core blocks until the render thread services updates, which stalls playback when the layer is not drawing (found while writing the offscreen render test).
 
-**Secure defaults** (`MPVController.defaultOptions`): no user `mpv.conf`, no Lua scripts, no OSC, no web-video download hook, no stats/console/select/commands/context-menu scripts, no terminal, no mpv key bindings. The app makes no network requests; anything that needs network must say so in its package section. No shell-outs; tests use `Process` with fixed arguments only.
+**Secure defaults** (`MPVController.defaultOptions`): no user `mpv.conf`, no Lua scripts, no OSC, no web-video download hook, no stats/console/select/commands/context-menu scripts, no terminal, no mpv key bindings, no following playlist or reference entries inside media (`access-references=no`), and the app only opens local files. The app makes no network requests; anything that needs network must say so in its package section. No shell-outs; tests use `Process` with fixed arguments only.
 
 ### Foundation interfaces (frozen; change only by agreement in the epic)
 

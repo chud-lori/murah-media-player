@@ -49,6 +49,14 @@ import Testing
         glReadPixels(0, 0, width, height, GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), &pixels)
         return pixels.contains { $0 > 40 }
     }
+
+    glClearColor(0, 0, 0, 0)
+    glClear(GLbitfield(GL_COLOR_BUFFER_BIT))
+    renderer.render(fbo: Int32(fbo), width: width, height: height, skip: true)
+    glFinish()
+    glBindFramebuffer(GLenum(GL_FRAMEBUFFER), fbo)
+    glReadPixels(0, 0, width, height, GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), &pixels)
+    #expect(!pixels.contains { $0 != 0 }, "a skipped render must not draw")
     glDeleteTextures(1, &texture)
     glDeleteFramebuffers(1, &fbo)
 }

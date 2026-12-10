@@ -41,7 +41,11 @@ final class PlayerContext {
     init(player: MPVController) {
         self.player = player
         player.onEvent { [weak self] event in
-            guard event == .fileLoaded, let self, !pendingSubtitles.isEmpty else { return }
+            guard let self else { return }
+            if case .endFile(.error, let code) = event {
+                showOSD(MPVError(code: code, context: "Could not play this file").description, seconds: 4)
+            }
+            guard event == .fileLoaded, !pendingSubtitles.isEmpty else { return }
             let subtitles = pendingSubtitles
             pendingSubtitles = []
             perform { try subtitles.forEach { try self.player.command("sub-add", $0.path, "select") } }

@@ -41,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        // Only local files: a URL handed over by another app must not make the player fetch from the network.
+        let urls = urls.filter(\.isFileURL)
+        guard !urls.isEmpty else { return }
         guard context != nil, windowController?.window?.isVisible == true else {
             pendingURLs += urls
             return

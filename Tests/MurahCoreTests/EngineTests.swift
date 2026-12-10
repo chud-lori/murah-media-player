@@ -65,6 +65,16 @@ import Testing
 }
 
 @MainActor
+@Test func ignoresReferencesInsideMediaAndRefusesCallsAfterShutdown() throws {
+    let mpv = try MPVController(overrides: ["vo": "null", "ao": "null"])
+    #expect(mpv.property("access-references")?.bool == false)
+    mpv.shutdown()
+    #expect(mpv.property("pause") == nil)
+    #expect(throws: MPVError.self) { try mpv.command("stop") }
+    #expect(throws: MPVError.self) { try mpv.setProperty("pause", true) }
+}
+
+@MainActor
 @Test func rejectsUnknownOption() {
     #expect(throws: MPVError.self) { try MPVController(overrides: ["no-such-option": "1"]) }
 }

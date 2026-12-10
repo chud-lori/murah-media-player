@@ -1,6 +1,7 @@
 import CMPV
 import Foundation
 import Observation
+import os
 
 public struct MPVError: Error, CustomStringConvertible, Sendable {
     public let code: Int32
@@ -45,15 +46,40 @@ private final class EventPump: @unchecked Sendable {
         }, Unmanaged.passRetained(self).toOpaque())
     }
 
+    private static let log = Logger(subsystem: "com.chudlori.murahplayer", category: "mpv")
+    private var isPaused = false
+    private var isSeeking = false
+    private var lastTime: Double?
+
     func drain() {
         var batch: [MPVEvent] = []
         while let event = mpv_wait_event(handle.raw, 0)?.pointee, event.event_id != MPV_EVENT_NONE {
-            if let decoded = MPVEvent(event) { batch.append(decoded) }
+            if let decoded = MPVEvent(event), keep(decoded) { batch.append(decoded) }
             if event.event_id == MPV_EVENT_SHUTDOWN { break }
         }
         guard !batch.isEmpty else { return }
         let sink = self.sink
         DispatchQueue.main.async { MainActor.assumeIsolated { sink(batch) } }
+    }
+
+    /// Logs mpv warnings, and drops sub-0.2 s time-pos steps while playing since time-pos fires every frame.
+    private func keep(_ event: MPVEvent) -> Bool {
+        switch event {
+        case .log(let level, let prefix, let text):
+            Self.log.warning("\(level, privacy: .public) \(prefix, privacy: .public): \(text, privacy: .private)")
+            return false
+        case .propertyChange(_, "pause", let value):
+            isPaused = value.bool ?? false
+        case .propertyChange(_, "seeking", let value):
+            isSeeking = value.bool ?? false
+        case .propertyChange(_, "time-pos", let value):
+            guard let time = value.double else { return true }
+            if !isPaused, !isSeeking, let lastTime, abs(time - lastTime) < 0.2 { return false }
+            lastTime = time
+        default:
+            break
+        }
+        return true
     }
 }
 
@@ -111,6 +137,8 @@ public final class MPVController {
         ("sub-auto", "fuzzy"),
         ("audio-file-auto", "no"),
         ("screenshot-directory", "~~desktop/"),
+        // Playlists and reference files inside media could otherwise point mpv at network URLs.
+        ("access-references", "no"),
     ]
 
     /// `overrides` replace or extend `defaultOptions`, e.g. `["vo": "null"]` for headless tests.
@@ -139,6 +167,7 @@ public final class MPVController {
     // MARK: Commands and properties
 
     public func command(_ args: [String]) throws {
+        try checkRunning()
         try withCStringArray(args) { argv in
             try MPVError.check(mpv_command(handle.raw, argv), "command \(args.first ?? "")")
         }
@@ -147,26 +176,31 @@ public final class MPVController {
     public func command(_ args: String...) throws { try command(args) }
 
     public func setProperty(_ name: String, _ value: String) throws {
+        try checkRunning()
         try MPVError.check(mpv_set_property_string(handle.raw, name, value), "set \(name)")
     }
 
     public func setProperty(_ name: String, _ value: Double) throws {
+        try checkRunning()
         var v = value
         try MPVError.check(mpv_set_property(handle.raw, name, MPV_FORMAT_DOUBLE, &v), "set \(name)")
     }
 
     public func setProperty(_ name: String, _ value: Bool) throws {
+        try checkRunning()
         var v: Int32 = value ? 1 : 0
         try MPVError.check(mpv_set_property(handle.raw, name, MPV_FORMAT_FLAG, &v), "set \(name)")
     }
 
     public func setProperty(_ name: String, _ value: Int) throws {
+        try checkRunning()
         var v = Int64(value)
         try MPVError.check(mpv_set_property(handle.raw, name, MPV_FORMAT_INT64, &v), "set \(name)")
     }
 
     /// Returns nil when the property is unavailable (e.g. `duration` before a file is loaded).
     public func property(_ name: String) -> MPVNode? {
+        guard !isShutDown else { return nil }
         var node = mpv_node()
         guard mpv_get_property(handle.raw, name, MPV_FORMAT_NODE, &node) >= 0 else { return nil }
         defer { mpv_free_node_contents(&node) }
@@ -177,6 +211,7 @@ public final class MPVController {
     @discardableResult
     public func observe(_ name: String, handler: @escaping @MainActor (MPVNode) -> Void) -> MPVSubscription {
         let id = makeID()
+        guard !isShutDown else { return MPVSubscription(id: id) }
         propertyHandlers[id] = handler
         mpv_observe_property(handle.raw, id, name, MPV_FORMAT_NODE)
         return MPVSubscription(id: id)
@@ -251,6 +286,11 @@ public final class MPVController {
 
     // MARK: Private
 
+    /// The handle is destroyed on shutdown, so later calls must not reach it.
+    private func checkRunning() throws {
+        if isShutDown { throw MPVError(code: MPV_ERROR_UNINITIALIZED.rawValue, context: "player shut down") }
+    }
+
     private func makeID() -> UInt64 {
         defer { nextID += 1 }
         return nextID
@@ -260,11 +300,7 @@ public final class MPVController {
         observe("path") { [unowned self] in path = $0.string }
         observe("media-title") { [unowned self] in mediaTitle = $0.string }
         observe("duration") { [unowned self] in duration = $0.double ?? 0 }
-        observe("time-pos") { [unowned self] in
-            let t = $0.double ?? 0
-            // time-pos fires every frame; coarser updates keep SwiftUI redraws cheap.
-            if isPaused || isSeeking || abs(t - position) >= 0.2 { position = t }
-        }
+        observe("time-pos") { [unowned self] in position = $0.double ?? 0 }
         observe("pause") { [unowned self] in isPaused = $0.bool ?? false }
         observe("idle-active") { [unowned self] in isIdle = $0.bool ?? true }
         observe("seeking") { [unowned self] in isSeeking = $0.bool ?? false }

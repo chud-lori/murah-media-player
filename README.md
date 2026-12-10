@@ -29,7 +29,7 @@ Beyond the basics:
 - **Skip intro and credits per show.** Uses chapters named Intro, Opening, Credits and similar when the file has them; otherwise mark the intro once and it is offered for every episode in that folder. Auto-skip is optional.
 - **On-device subtitle translation** (macOS 15 or later). Translates the current text subtitle with Apple's Translation framework. The first time you pick a language, macOS asks to download its language pack; after that it works offline and the text never leaves the Mac.
 
-Private by default: the app makes no network requests of its own and does not load mpv config files or scripts.
+Private by default: the app opens local files only, makes no network requests of its own, does not follow links inside playlists or media files, and does not load mpv config files or scripts.
 
 ## Install
 

@@ -20,6 +20,18 @@ final class VideoView: NSView {
         videoLayer.contentsScale = window?.backingScaleFactor ?? 2
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) {
+            [weak self, weak window] _ in
+            MainActor.assumeIsolated {
+                guard let window else { return }
+                self?.videoLayer.setVisible(window.occlusionState.contains(.visible))
+            }
+        }
+    }
+
     func shutdown(player: MPVController) {
         videoLayer.shutdown(player: player)
     }

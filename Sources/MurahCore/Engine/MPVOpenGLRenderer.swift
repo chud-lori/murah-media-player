@@ -40,24 +40,35 @@ public final class MPVOpenGLRenderer: @unchecked Sendable {
         updateBox = box
     }
 
+    /// Stops update callbacks; once it returns mpv calls none, so queued render work can be drained.
+    public func stopUpdates() {
+        guard let context else { return }
+        mpv_render_context_set_update_callback(context, nil, nil)
+    }
+
     /// True when mpv has a new frame to draw.
     public func needsFrame() -> Bool {
         guard let context else { return false }
         return mpv_render_context_update(context) & UInt64(MPV_RENDER_UPDATE_FRAME.rawValue) != 0
     }
 
-    public func render(fbo: Int32, width: Int32, height: Int32) {
+    /// With `skip`, mpv advances its frame timing without drawing, for a window nobody can see.
+    public func render(fbo: Int32, width: Int32, height: Int32, skip: Bool = false) {
         guard let context else { return }
         var target = mpv_opengl_fbo(fbo: fbo, w: width, h: height, internal_format: 0)
         var flipY: Int32 = 1
+        var skipRendering: Int32 = skip ? 1 : 0
         withUnsafeMutablePointer(to: &target) { targetPtr in
             withUnsafeMutablePointer(to: &flipY) { flipPtr in
-                var params = [
-                    mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_FBO, data: targetPtr),
-                    mpv_render_param(type: MPV_RENDER_PARAM_FLIP_Y, data: flipPtr),
-                    mpv_render_param(type: MPV_RENDER_PARAM_INVALID, data: nil),
-                ]
-                _ = mpv_render_context_render(context, &params)
+                withUnsafeMutablePointer(to: &skipRendering) { skipPtr in
+                    var params = [
+                        mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_FBO, data: targetPtr),
+                        mpv_render_param(type: MPV_RENDER_PARAM_FLIP_Y, data: flipPtr),
+                        mpv_render_param(type: MPV_RENDER_PARAM_SKIP_RENDERING, data: skipPtr),
+                        mpv_render_param(type: MPV_RENDER_PARAM_INVALID, data: nil),
+                    ]
+                    _ = mpv_render_context_render(context, &params)
+                }
             }
         }
     }

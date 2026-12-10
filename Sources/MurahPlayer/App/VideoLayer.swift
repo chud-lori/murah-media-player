@@ -1,6 +1,7 @@
 import AppKit
 import MurahCore
 import OpenGL.GL3
+import os
 
 /// Draws mpv frames through the libmpv render API into a CAOpenGLLayer.
 final class VideoLayer: CAOpenGLLayer, @unchecked Sendable {
@@ -8,6 +9,7 @@ final class VideoLayer: CAOpenGLLayer, @unchecked Sendable {
     private let cglContext: CGLContextObj
     private let renderer: MPVOpenGLRenderer
     private let renderQueue: DispatchQueue
+    private let visible = OSAllocatedUnfairLock(initialState: true)
 
     @MainActor
     init(player: MPVController) throws {
@@ -41,6 +43,7 @@ final class VideoLayer: CAOpenGLLayer, @unchecked Sendable {
         cglContext = other.cglContext
         renderer = other.renderer
         renderQueue = other.renderQueue
+        visible.withLock { $0 = other.visible.withLock { $0 } }
         super.init(layer: layer)
     }
 
@@ -54,8 +57,22 @@ final class VideoLayer: CAOpenGLLayer, @unchecked Sendable {
         }
     }
 
+    /// Set from the window's occlusion state; a hidden window keeps mpv's timing without drawing.
+    func setVisible(_ isVisible: Bool) {
+        visible.withLock { $0 = isVisible }
+    }
+
+    // Holds the CGL lock for render-context calls only, never while display() waits on Core Animation.
     private func renderIfNeeded() {
-        guard renderer.needsFrame() else { return }
+        CGLLockContext(cglContext)
+        let needsFrame = renderer.needsFrame()
+        let isVisible = visible.withLock { $0 }
+        if needsFrame, !isVisible {
+            CGLSetCurrentContext(cglContext)
+            renderer.render(fbo: 0, width: 1, height: 1, skip: true)
+        }
+        CGLUnlockContext(cglContext)
+        guard needsFrame, isVisible else { return }
         display()
         CATransaction.flush()
     }
@@ -63,6 +80,7 @@ final class VideoLayer: CAOpenGLLayer, @unchecked Sendable {
     /// Takes the GL lock so the render context is freed while current and never mid-draw.
     @MainActor
     func shutdown(player: MPVController) {
+        renderer.stopUpdates()
         renderQueue.sync {}
         CGLLockContext(cglContext)
         CGLSetCurrentContext(cglContext)
@@ -81,11 +99,13 @@ final class VideoLayer: CAOpenGLLayer, @unchecked Sendable {
 
     override func draw(inCGLContext ctx: CGLContextObj, pixelFormat pf: CGLPixelFormatObj,
                        forLayerTime t: CFTimeInterval, displayTime ts: UnsafePointer<CVTimeStamp>?) {
+        CGLLockContext(ctx)
+        defer { CGLUnlockContext(ctx) }
         var fbo: GLint = 0
         glGetIntegerv(GLenum(GL_DRAW_FRAMEBUFFER_BINDING), &fbo)
-        var viewport = [GLint](repeating: 0, count: 4)
-        glGetIntegerv(GLenum(GL_VIEWPORT), &viewport)
-        renderer.render(fbo: fbo, width: viewport[2], height: viewport[3])
+        var viewport: (GLint, GLint, GLint, GLint) = (0, 0, 0, 0)
+        withUnsafeMutablePointer(to: &viewport) { $0.withMemoryRebound(to: GLint.self, capacity: 4) { glGetIntegerv(GLenum(GL_VIEWPORT), $0) } }
+        renderer.render(fbo: fbo, width: viewport.2, height: viewport.3)
         glFlush()
         renderer.reportSwap()
     }

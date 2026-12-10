@@ -35,6 +35,17 @@ Also folded into C because it costs nothing once the store exists: **per-show me
 
 Rejected for now: casting to TVs and speakers (needs network access and a large protocol surface, against the light-and-secure goal), streaming from web pages (needs a downloaded helper tool), AI subtitle generation from audio (heavy model, revisit with macOS 26 SpeechAnalyzer).
 
+### Home screen (#14)
+
+Shown whenever nothing is loaded. It replaces package A's idle prompt and package C's continue-watching overlay.
+
+- **Empty state (no history).** Centred: app icon, the name, a large drop zone with a dashed outline that highlights while a file is dragged over it, an "Open File..." button showing ⌘O, and one quiet line with the formats it plays and that subtitle files can be dropped too.
+- **With history.** Continue Watching: cards with the frame where playback stopped, a progress bar, the title and time left; click resumes. Recent: the last files opened. A small drop hint stays visible. Dark grey background with subtle depth instead of pure black, consistent with the player controls.
+- **Layout.** Never overlaps at the minimum window size; empty and populated states are both centred.
+- **Data** (`HomeFeed`, `HomeFeedProviding`). Continue Watching holds up to 8 unfinished files with a resumable position, Recent up to 10 files including finished ones, both newest first, one entry per path. Only files that still exist are listed. A file joins Recent when it finishes loading, before its first progress save.
+- **File > Open Recent.** Built from the same Recent list, because the app has no document class for `NSDocumentController` to reopen. Files that share a name get as many trailing folder names as it takes to tell them apart (`Episode 1.mkv · Show A`). Clear Menu records a cut-off date in the library; resume positions, bookmarks and show memory stay.
+- **Thumbnails** (`ThumbnailCache`). The frame at the resume position, decoded by `ThumbnailDecoder` off the main thread, one file at a time, 320 px wide, JPEG at quality 0.75. Stored as `~/Library/Application Support/Murah Player/thumbs/<sha256 of path>.jpg`, never next to the video. The position a thumbnail was taken at is kept in an extended attribute on the JPEG; it is regenerated only when the resume position moves more than 30 s from there. At most 200 files, the oldest deleted first.
+
 ## Architecture
 
 ```
@@ -110,7 +121,7 @@ Acceptance: fixture tests with a generated tone-burst audio track and an SRT shi
 
 Owns: `Sources/MurahPlayer/Features/Library/**`, `Sources/MurahCore/Library/**`, `Tests/MurahCoreTests/LibraryTests.swift`.
 Consumes: `MPVController` (`path`, `position`, `duration`, `onEvent(.endFile/.fileLoaded)`, `chapter-list`, playlist commands), `PlayerContext.markers`, `loadOptionProviders`, `openObservers`, `showOSD`.
-Delivers: JSON store under `~/Library/Application Support/Murah Player/` (atomic writes, no database), resume position per file, recent and "continue watching" list (shown as an overlay when idle), next episode in folder (natural sort), Library menu, bookmarks (#10) with seek-bar markers and a jump list, skip intro/credits (#11), per-show memory of sub/audio language, sub delay and intro range keyed by folder.
+Delivers: JSON store under `~/Library/Application Support/Murah Player/` (atomic writes, no database), resume position per file, recent and "continue watching" list (shown on the home screen when idle), next episode in folder (natural sort), Library menu, bookmarks (#10) with seek-bar markers and a jump list, skip intro/credits (#11), per-show memory of sub/audio language, sub delay and intro range keyed by folder.
 Acceptance: store round-trip and corruption-tolerance tests; natural-sort episode ordering test (`E2` before `E10`); resume provider returns `start` for a saved file and nothing for a finished one; intro range applied to a sibling file; bookmark markers appear in `PlayerContext.markers`.
 
 ### D. Packaging, CI and release (#7)

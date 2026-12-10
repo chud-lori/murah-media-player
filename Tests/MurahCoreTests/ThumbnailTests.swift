@@ -164,7 +164,7 @@ func formatsTime(seconds: Double, duration: Double, expected: String) {
     for (action, shortcut) in expected { #expect(action.shortcut == shortcut, "\(action)") }
 
     // The foundation's App, File and Window menus already use these.
-    let reserved = ["o", "w", "q", "h", "m", "f"].map { KeyShortcut($0, .command) }
+    let reserved = ["o", "w", "q", "h", "m"].map { KeyShortcut($0, .command) }
     #expect(Set(all).isDisjoint(with: reserved))
 }
 

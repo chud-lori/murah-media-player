@@ -1,3 +1,4 @@
+import AppKit
 import MurahCore
 import Observation
 import SwiftUI
@@ -25,7 +26,7 @@ struct ContinueWatchingView: View {
                     HStack {
                         Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Text(LibraryFeature.timeString(record.position)).monospacedDigit().foregroundStyle(.secondary)
+                        Text(Timeline.format(record.position)).monospacedDigit().foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                 }
@@ -52,5 +53,31 @@ struct SkipButton: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// Places the continue-watching panel and skip button by `OverlayLayout`; clicks elsewhere fall through.
+final class LibraryOverlayView: NSView {
+    private let continuePanel: NSView
+    private let skipButton: NSView
+
+    init(continuePanel: NSView, skipButton: NSView) {
+        self.continuePanel = continuePanel
+        self.skipButton = skipButton
+        super.init(frame: .zero)
+        [continuePanel, skipButton].forEach(addSubview)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        let layout = OverlayLayout(bounds: bounds)
+        continuePanel.frame = layout.continuePanel ?? .zero
+        skipButton.frame = layout.skipButton
     }
 }

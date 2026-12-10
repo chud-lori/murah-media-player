@@ -91,8 +91,10 @@ final class UIFeature: PlayerFeature {
         case .volumeUp: setVolume(player.volume + 5)
         case .volumeDown: setVolume(player.volume - 5)
         case .mute:
-            context.perform { try player.setProperty("mute", !player.isMuted) }
-            context.showOSD(player.isMuted ? "Muted" : "Sound on")
+            // `isMuted` follows mpv asynchronously, so the message uses the value just set.
+            let muted = !player.isMuted
+            context.perform { try player.setProperty("mute", muted) }
+            context.showOSD(muted ? "Muted" : "Sound on")
         case .fullScreen: modes.toggleFullScreen()
         case .floatOnTop: modes.toggleFloatOnTop()
         case .miniPlayer: modes.toggleMini()
@@ -146,27 +148,27 @@ final class UIFeature: PlayerFeature {
 
     private static func title(_ action: PlayerAction) -> String {
         switch action {
-        case .togglePause: "Play or pause"
-        case .forward: "Forward 5 seconds"
-        case .back: "Back 5 seconds"
-        case .jumpForward: "Forward 30 seconds"
-        case .jumpBack: "Back 30 seconds"
-        case .nextFrame: "Next frame"
-        case .previousFrame: "Previous frame"
+        case .togglePause: "Play or Pause"
+        case .forward: "Forward 5 Seconds"
+        case .back: "Back 5 Seconds"
+        case .jumpForward: "Forward 30 Seconds"
+        case .jumpBack: "Back 30 Seconds"
+        case .nextFrame: "Next Frame"
+        case .previousFrame: "Previous Frame"
         case .faster: "Faster"
         case .slower: "Slower"
-        case .normalSpeed: "Normal speed"
-        case .abLoop: "A-B loop"
+        case .normalSpeed: "Normal Speed"
+        case .abLoop: "A-B Loop"
         case .screenshot: "Screenshot"
-        case .volumeUp: "Volume up"
-        case .volumeDown: "Volume down"
+        case .volumeUp: "Volume Up"
+        case .volumeDown: "Volume Down"
         case .mute: "Mute"
-        case .fullScreen: "Full screen"
-        case .floatOnTop: "Float on top"
-        case .miniPlayer: "Mini player"
-        case .halfSize: "Half size"
-        case .normalSize: "Normal size"
-        case .doubleSize: "Double size"
+        case .fullScreen: "Full Screen"
+        case .floatOnTop: "Float on Top"
+        case .miniPlayer: "Mini Player"
+        case .halfSize: "Half Size"
+        case .normalSize: "Normal Size"
+        case .doubleSize: "Double Size"
         }
     }
 

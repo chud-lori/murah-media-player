@@ -27,7 +27,7 @@ struct ControlsOverlay: View {
 }
 
 struct ControlBar: View {
-    static let height: CGFloat = 72
+    static let height = OverlayLayout.controlBarHeight
 
     let context: PlayerContext
     let model: ControlsModel

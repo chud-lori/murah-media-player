@@ -50,7 +50,6 @@ final class PlayerOverlayView: NSView {
     private var doubleClickMonitor: Any?
 
     private static let previewSpace: CGFloat = 160
-    private static let idleSize = NSSize(width: 320, height: 180)
 
     init(context: PlayerContext, model: ControlsModel, modes: WindowModes) {
         self.model = model
@@ -80,9 +79,7 @@ final class PlayerOverlayView: NSView {
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         osd.frame = bounds
         controls.frame = NSRect(x: 0, y: 0, width: bounds.width, height: ControlBar.height + Self.previewSpace)
-        idle.frame = NSRect(
-            x: (bounds.width - Self.idleSize.width) / 2, y: (bounds.height - Self.idleSize.height) / 2,
-            width: Self.idleSize.width, height: Self.idleSize.height)
+        idle.frame = OverlayLayout(bounds: bounds).idlePrompt
     }
 
     override func mouseMoved(with event: NSEvent) { model.activity() }

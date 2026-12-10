@@ -34,10 +34,7 @@ final class SubtitlesFeature: PlayerFeature {
 
     var overlays: [NSView] {
         guard #available(macOS 15, *), let translator = translator as? SubtitleTranslator else { return [] }
-        let view = PassthroughHostingView(rootView: TranslatedLine(translator: translator))
-        view.frame = NSRect(x: 0, y: 400, width: 960, height: 140)
-        view.autoresizingMask = [.width, .minYMargin]
-        return [view]
+        return [PassthroughHostingView(rootView: TranslatedLine(translator: translator))]
     }
 
     var menus: [NSMenuItem] { [subtitlesMenu(), audioMenu()] }

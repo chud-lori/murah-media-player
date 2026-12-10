@@ -1,4 +1,5 @@
 import AppKit
+import MurahCore
 import Observation
 import SwiftUI
 // The session is used from one task at a time, but its types are not marked Sendable yet.
@@ -81,6 +82,7 @@ struct TranslatedLine: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(.top, 36)
+        .padding(.bottom, OverlayLayout.controlBarHeight)
         .translationTask(translator.configuration) { session in
             await translator.run(session)
         }

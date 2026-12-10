@@ -28,25 +28,21 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
 
     private lazy var continueView: NSView = {
         let view = NSHostingView(rootView: ContinueWatchingView(model: model) { [weak self] url in self?.context.open([url]) })
-        view.frame = NSRect(x: 290, y: 72, width: 380, height: 230)
-        view.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
         view.isHidden = true
         return view
     }()
 
     private lazy var skipView: NSView = {
         let view = NSHostingView(rootView: SkipButton(model: model) { [weak self] in self?.skipCurrent() })
-        view.frame = NSRect(x: 790, y: 72, width: 150, height: 36)
-        view.autoresizingMask = [.minXMargin, .maxYMargin]
         view.isHidden = true
         return view
     }()
 
     private let libraryMenu = NSMenu(title: "Library")
-    private let continueMenu = NSMenu(title: "Continue watching")
+    private let continueMenu = NSMenu(title: "Continue Watching")
     private let goToMenu = NSMenu(title: "Bookmarks")
-    private let renameMenu = NSMenu(title: "Rename bookmark")
-    private let deleteMenu = NSMenu(title: "Delete bookmark")
+    private let renameMenu = NSMenu(title: "Rename Bookmark")
+    private let deleteMenu = NSMenu(title: "Delete Bookmark")
     private var skipItem: NSMenuItem!
     private var autoSkipItem: NSMenuItem!
 
@@ -84,28 +80,30 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         }
     }
 
-    var overlays: [NSView] { [continueView, skipView] }
+    private lazy var overlayView = LibraryOverlayView(continuePanel: continueView, skipButton: skipView)
+
+    var overlays: [NSView] { [overlayView] }
 
     lazy var menus: [NSMenuItem] = {
         let menu = libraryMenu
         menu.delegate = self
         menu.addItem(submenuItem(continueMenu))
-        menu.addItem(ClosureMenuItem(title: "Next episode", keyEquivalent: "n") { [weak self] in self?.playNextEpisode(announceMissing: true) })
+        menu.addItem(ClosureMenuItem(title: "Next Episode", keyEquivalent: "n") { [weak self] in self?.playNextEpisode(announceMissing: true) })
         menu.items.last?.keyEquivalentModifierMask = [.command, .shift]
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: "Add bookmark", keyEquivalent: "b") { [weak self] in self?.addBookmark() })
-        menu.addItem(ClosureMenuItem(title: "Next bookmark", keyEquivalent: arrow(NSRightArrowFunctionKey)) { [weak self] in self?.jumpBookmark(forward: true) })
+        menu.addItem(ClosureMenuItem(title: "Add Bookmark", keyEquivalent: "b") { [weak self] in self?.addBookmark() })
+        menu.addItem(ClosureMenuItem(title: "Next Bookmark", keyEquivalent: arrow(NSRightArrowFunctionKey)) { [weak self] in self?.jumpBookmark(forward: true) })
         menu.items.last?.keyEquivalentModifierMask = [.command, .option]
-        menu.addItem(ClosureMenuItem(title: "Previous bookmark", keyEquivalent: arrow(NSLeftArrowFunctionKey)) { [weak self] in self?.jumpBookmark(forward: false) })
+        menu.addItem(ClosureMenuItem(title: "Previous Bookmark", keyEquivalent: arrow(NSLeftArrowFunctionKey)) { [weak self] in self?.jumpBookmark(forward: false) })
         menu.items.last?.keyEquivalentModifierMask = [.command, .option]
         for submenu in [goToMenu, renameMenu, deleteMenu] { menu.addItem(submenuItem(submenu)) }
         menu.addItem(.separator())
-        skipItem = ClosureMenuItem(title: "Skip intro", keyEquivalent: "k") { [weak self] in self?.skipCurrent() }
+        skipItem = ClosureMenuItem(title: "Skip Intro", keyEquivalent: "k") { [weak self] in self?.skipCurrent() }
         menu.addItem(skipItem)
-        menu.addItem(ClosureMenuItem(title: "Mark intro start") { [weak self] in self?.markIntroStart() })
-        menu.addItem(ClosureMenuItem(title: "Mark intro end") { [weak self] in self?.markIntroEnd() })
-        menu.addItem(ClosureMenuItem(title: "Clear marked intro") { [weak self] in self?.updateShow { $0.intro = nil } })
-        autoSkipItem = ClosureMenuItem(title: "Skip intro and credits automatically") { [weak self] in
+        menu.addItem(ClosureMenuItem(title: "Mark Intro Start") { [weak self] in self?.markIntroStart() })
+        menu.addItem(ClosureMenuItem(title: "Mark Intro End") { [weak self] in self?.markIntroEnd() })
+        menu.addItem(ClosureMenuItem(title: "Clear Marked Intro") { [weak self] in self?.updateShow { $0.intro = nil } })
+        autoSkipItem = ClosureMenuItem(title: "Skip Intro and Credits Automatically") { [weak self] in
             self?.updateShow { $0.autoSkip.toggle() }
         }
         menu.addItem(autoSkipItem)
@@ -125,17 +123,17 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         switch menu {
         case libraryMenu:
             let kind = playing.flatMap { p in p.ranges.first { $0.contains(context.player.position) }?.kind }
-            skipItem.title = kind == .credits ? "Skip credits" : "Skip intro"
+            skipItem.title = kind == .credits ? "Skip Credits" : "Skip Intro"
             autoSkipItem.state = playing.flatMap { library?.show(for: $0.identity).autoSkip } == true ? .on : .off
         case continueMenu:
             let entries = library?.continueWatching() ?? []
             menu.items = entries.map { record in
                 let url = URL(fileURLWithPath: record.identity.path)
-                return ClosureMenuItem(title: "\(url.lastPathComponent)  \(Self.timeString(record.position))") { [weak self] in
+                return ClosureMenuItem(title: "\(url.lastPathComponent)  \(Timeline.format(record.position))") { [weak self] in
                     self?.context.open([url])
                 }
             }
-            if entries.isEmpty { menu.addItem(disabledItem("Nothing to continue")) }
+            if entries.isEmpty { menu.addItem(disabledItem("Nothing to Continue")) }
         case goToMenu, renameMenu, deleteMenu:
             let marks = playing.flatMap { library?.bookmarks(for: $0.identity) } ?? []
             let action: @MainActor (LibraryFeature, Bookmark) -> Void = switch menu {
@@ -144,11 +142,11 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
             default: { feature, mark in feature.editBookmarks { $0.deleteBookmark($1, id: mark.id) } }
             }
             menu.items = marks.map { mark in
-                ClosureMenuItem(title: "\(Self.timeString(mark.time))  \(mark.name)") { [weak self] in
+                ClosureMenuItem(title: "\(Timeline.format(mark.time))  \(mark.name)") { [weak self] in
                     if let self { action(self, mark) }
                 }
             }
-            if marks.isEmpty { menu.addItem(disabledItem("No bookmarks")) }
+            if marks.isEmpty { menu.addItem(disabledItem("No Bookmarks")) }
         default:
             break
         }
@@ -184,7 +182,7 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         let url = URL(fileURLWithPath: path)
         context.perform {
             let identity = try FileIdentity(of: url)
-            if let start = library.resumeStart(for: identity) { context.showOSD("Resumed at \(Self.timeString(start))") }
+            if let start = library.resumeStart(for: identity) { context.showOSD("Resumed at \(Timeline.format(start))") }
             playing = Playing(url: url, identity: identity)
         }
         refreshRanges()
@@ -293,7 +291,7 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     private func markIntroStart() {
         guard playing != nil else { return context.showOSD("Nothing is playing") }
         introStart = context.player.position
-        context.showOSD("Intro start marked at \(Self.timeString(context.player.position)). Now mark the end.", seconds: 3)
+        context.showOSD("Intro start marked at \(Timeline.format(context.player.position)). Now mark the end.", seconds: 3)
     }
 
     private func markIntroEnd() {
@@ -316,8 +314,8 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     private func addBookmark() {
         guard playing != nil else { return context.showOSD("Nothing is playing") }
         let time = context.player.position
-        editBookmarks { $0.addBookmark($1, at: time, name: "Bookmark at \(Self.timeString(time))") }
-        context.showOSD("Bookmark added at \(Self.timeString(time))")
+        editBookmarks { $0.addBookmark($1, at: time, name: "Bookmark at \(Timeline.format(time))") }
+        context.showOSD("Bookmark added at \(Timeline.format(time))")
     }
 
     private func jumpBookmark(forward: Bool) {
@@ -366,12 +364,5 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
             }
         }
         context.markers = context.markers.filter { !$0.id.hasPrefix("library.") } + mine
-    }
-
-    static func timeString(_ seconds: Double) -> String {
-        let s = Int(seconds.isFinite ? max(seconds, 0) : 0)
-        return s >= 3600
-            ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
-            : String(format: "%d:%02d", s / 60, s % 60)
     }
 }

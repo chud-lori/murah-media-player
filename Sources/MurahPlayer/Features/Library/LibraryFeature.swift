@@ -2,7 +2,7 @@ import AppKit
 import MurahCore
 import SwiftUI
 
-/// Package C entry point: resume, history, playlist and next episode, bookmarks, per-show memory.
+/// Resume, history, playlist and next episode, bookmarks, per-show memory.
 @MainActor
 final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     private let context: PlayerContext
@@ -25,6 +25,14 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     private var playing: Playing?
     private var introStart: Double?
     private var ticks = 0
+    private var timer: Timer?
+    private var isPaused = true
+    private var isIdle = true
+    private var updaters: [MenuUpdater] = []
+    /// Hashing reads 128 KB, so each file is identified once until it changes on disk.
+    private var identities: [String: (modified: Date?, identity: FileIdentity)] = [:]
+    /// Files whose resume position went in as a load option; others are resumed when they load.
+    private var startApplied: Set<String> = []
 
     private lazy var continueView: NSView = {
         let view = NSHostingView(rootView: ContinueWatchingView(model: model) { [weak self] url in self?.context.open([url]) })
@@ -65,16 +73,14 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         let player = context.player
         player.observe("path") { [weak self] in self?.pathChanged($0.string) }
         player.observe("idle-active") { [weak self] in self?.idleChanged($0.bool ?? true) }
-        player.observe("pause") { [weak self] in if $0.bool == true { self?.flush() } }
+        player.observe("pause") { [weak self] in self?.pauseChanged($0.bool ?? false) }
         player.observe("eof-reached") { [weak self] in if $0.bool == true { self?.reachedEnd() } }
         player.observe("chapter-list") { [weak self] _ in self?.refreshRanges() }
+        player.observe("sub-delay") { [weak self] in self?.playing?.subtitleDelay = $0.double ?? 0 }
         player.onEvent { [weak self] event in
             if event == .playbackRestart { self?.tick() }
+            if event == .fileLoaded { self?.resumeIfNeeded() }
         }
-        let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-        timer.tolerance = 0.3
         _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.flush() }
         }
@@ -113,7 +119,9 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     // MARK: Menus
 
     private func submenuItem(_ submenu: NSMenu) -> NSMenuItem {
-        submenu.delegate = self
+        let updater = ShortcutFreeMenuUpdater { [weak self] in self?.menuNeedsUpdate($0) }
+        submenu.delegate = updater
+        updaters.append(updater)
         return MainMenu.submenu(submenu)
     }
 
@@ -162,9 +170,12 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
 
     private func loadOptions(for url: URL) -> [String: String] {
         // An unreadable file gets no remembered options; mpv reports the open failure itself.
-        guard let library, url.isFileURL, let identity = try? FileIdentity(of: url) else { return [:] }
+        guard let library, url.isFileURL, let identity = try? identity(of: url) else { return [:] }
         var options: [String: String] = [:]
-        if let start = library.resumeStart(for: identity) { options["start"] = String(start) }
+        if let start = library.resumeStart(for: identity) {
+            options["start"] = String(start)
+            startApplied.insert(identity.path)
+        }
         let show = library.show(for: identity)
         if let lang = show.subtitleLanguage { options["slang"] = lang }
         if let lang = show.audioLanguage { options["alang"] = lang }
@@ -178,19 +189,55 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         introStart = nil
         model.skip = nil
         skipView.isHidden = true
-        guard let library, let path, FileManager.default.fileExists(atPath: path) else { return publishMarkers() }
+        guard library != nil, let path, FileManager.default.fileExists(atPath: path) else { return publishMarkers() }
         let url = URL(fileURLWithPath: path)
         context.perform {
-            let identity = try FileIdentity(of: url)
-            if let start = library.resumeStart(for: identity) { context.showOSD("Resumed at \(Timeline.format(start))") }
-            playing = Playing(url: url, identity: identity)
+            playing = Playing(url: url, identity: try identity(of: url),
+                              subtitleDelay: context.player.property("sub-delay")?.double ?? 0)
         }
         refreshRanges()
     }
 
+    private func identity(of url: URL) throws -> FileIdentity {
+        let path = url.standardizedFileURL.path
+        let modified = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        if let cached = identities[path], cached.modified == modified { return cached.identity }
+        let identity = try FileIdentity(of: url)
+        identities[path] = (modified, identity)
+        return identity
+    }
+
+    /// Files queued after the first get no load options, so they seek to their resume position here.
+    private func resumeIfNeeded() {
+        // An unreadable file is reported when its path changes; here it simply does not resume.
+        guard let library, let path = context.player.property("path")?.string, FileManager.default.fileExists(atPath: path),
+              let identity = try? identity(of: URL(fileURLWithPath: path)), let start = library.resumeStart(for: identity) else { return }
+        if startApplied.remove(identity.path) == nil { context.perform { try context.player.seek(to: start) } }
+        context.showOSD("Resumed at \(Timeline.format(start))")
+    }
+
     private func idleChanged(_ idle: Bool) {
+        isIdle = idle
         model.entries = idle ? library?.continueWatching() ?? [] : []
         continueView.isHidden = model.entries.isEmpty
+        updateTimer()
+    }
+
+    private func pauseChanged(_ paused: Bool) {
+        isPaused = paused
+        if paused { flush() }
+        updateTimer()
+    }
+
+    /// Samples once a second only while a file plays; seeks while paused arrive as playbackRestart.
+    private func updateTimer() {
+        let running = !isPaused && !isIdle
+        guard running != (timer != nil) else { return }
+        timer?.invalidate()
+        timer = running ? Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        } : nil
+        timer?.tolerance = 0.3
     }
 
     private func tick() {
@@ -201,12 +248,12 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
             current.duration = player.duration
             current.subtitleLanguage = player.tracks.first { $0.kind == .sub && $0.isSelected }?.lang
             current.audioLanguage = player.tracks.first { $0.kind == .audio && $0.isSelected }?.lang
-            current.subtitleDelay = player.property("sub-delay")?.double ?? 0
         }
         playing = current
         updateSkip(at: current.position)
         ticks += 1
-        if ticks % 10 == 0, !player.isPaused { flush() }
+        // Pause, file changes and quit also flush, so a 30 s interval loses little.
+        if ticks % 30 == 0, !player.isPaused { flush() }
     }
 
     /// Writes the current file's progress and show choices to disk.
@@ -231,8 +278,13 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         playNextEpisode(announceMissing: false)
     }
 
-    private func playNextEpisode(announceMissing: Bool) {
-        guard let current = playing else { return context.showOSD("Nothing is playing") }
+    /// False when there is nothing to move on to.
+    @discardableResult
+    private func playNextEpisode(announceMissing: Bool) -> Bool {
+        guard let current = playing else {
+            context.showOSD("Nothing is playing")
+            return false
+        }
         let folder = current.url.deletingLastPathComponent()
         var siblings: [URL] = []
         context.perform {
@@ -241,10 +293,11 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         }
         guard let next = Episodes.next(after: current.url, in: siblings) else {
             if announceMissing { context.showOSD("No next episode in this folder") }
-            return
+            return false
         }
         context.showOSD("Playing \(next.lastPathComponent)")
         context.open([next])
+        return true
     }
 
     // MARK: Skip intro and credits
@@ -280,9 +333,12 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
 
     private func skip(_ range: SkipRange) {
         if range.kind == .credits, range.range.end >= context.player.duration - 1,
-           let current = playing, EpisodeNumber(fileName: current.url.lastPathComponent) != nil {
-            playNextEpisode(announceMissing: false)
-            return
+           var current = playing, EpisodeNumber(fileName: current.url.lastPathComponent) != nil {
+            // Skipping the end credits counts as finishing the episode, so it leaves continue watching.
+            current.position = current.duration
+            playing = current
+            flush()
+            if playNextEpisode(announceMissing: false) { return }
         }
         context.showOSD(range.kind == .intro ? "Skipped intro" : "Skipped credits")
         context.perform { try context.player.seek(to: range.range.end) }

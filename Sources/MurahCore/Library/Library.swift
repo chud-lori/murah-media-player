@@ -56,12 +56,13 @@ public final class Library {
 
     /// Unfinished files that still exist, most recent first.
     public func continueWatching(limit: Int = 8) -> [FileRecord] {
-        data.files
+        // Lazy, so only as many files are checked on disk as the list shows.
+        Array(data.files
             .filter { !$0.finished && ResumePolicy.start(position: $0.position, duration: $0.duration) != nil }
             .sorted { $0.lastPlayed > $1.lastPlayed }
+            .lazy
             .filter { FileManager.default.fileExists(atPath: $0.identity.path) }
-            .prefix(limit)
-            .map { $0 }
+            .prefix(limit))
     }
 
     // MARK: Bookmarks

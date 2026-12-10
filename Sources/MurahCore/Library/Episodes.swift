@@ -39,13 +39,15 @@ public struct EpisodeNumber: Equatable, Comparable, Sendable {
 }
 
 public enum Episodes {
-    /// Episode order when both names carry numbers, otherwise Finder's natural order (`E2` before `E10`).
+    /// Numbered episodes first in episode order, then the other files in Finder's natural order (`E2` before `E10`).
     public static func precedes(_ a: URL, _ b: URL) -> Bool {
         let nameA = a.lastPathComponent, nameB = b.lastPathComponent
-        if let ea = EpisodeNumber(fileName: nameA), let eb = EpisodeNumber(fileName: nameB), ea != eb {
-            return ea < eb
+        switch (EpisodeNumber(fileName: nameA), EpisodeNumber(fileName: nameB)) {
+        case let (ea?, eb?) where ea != eb: return ea < eb
+        case (.some, nil): return true
+        case (nil, .some): return false
+        default: return nameA.localizedStandardCompare(nameB) == .orderedAscending
         }
-        return nameA.localizedStandardCompare(nameB) == .orderedAscending
     }
 
     public static func sorted(_ urls: [URL]) -> [URL] {

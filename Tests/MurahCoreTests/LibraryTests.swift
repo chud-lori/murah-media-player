@@ -120,6 +120,12 @@ func parsesEpisodeNumbers(name: String, expected: EpisodeNumber) {
     #expect(Episodes.sorted(season).map(\.lastPathComponent) == ["Show.S01E02.mkv", "Show - S01E10 - Finale.mkv", "Show.S02E01.mkv"])
     #expect(Episodes.next(after: season[2], in: season)?.lastPathComponent == "Show - S01E10 - Finale.mkv")
     #expect(Episodes.next(after: season[0], in: season) == nil)
+
+    // Mixing numbered and unnumbered names must still give one consistent order.
+    let mixed = ["Show E10.mkv", "Extras.mkv", "Show E2.mkv", "Behind the scenes.mkv"].map { URL(fileURLWithPath: "/m/\($0)") }
+    let expected = ["Show E2.mkv", "Show E10.mkv", "Behind the scenes.mkv", "Extras.mkv"]
+    #expect(Episodes.sorted(mixed).map(\.lastPathComponent) == expected)
+    #expect(Episodes.sorted(mixed.reversed()).map(\.lastPathComponent) == expected)
 }
 
 // MARK: Resume

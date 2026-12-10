@@ -2,7 +2,7 @@ import AppKit
 import MurahCore
 import UniformTypeIdentifiers
 
-/// Package B entry point: subtitle and audio tracks, delay, styling, auto-sync, night mode.
+/// Subtitle and audio tracks, delay, styling, auto-sync, night mode.
 @MainActor
 final class SubtitlesFeature: PlayerFeature {
     private let context: PlayerContext
@@ -65,7 +65,7 @@ final class SubtitlesFeature: PlayerFeature {
         if #available(macOS 15, *), let translator = translator as? SubtitleTranslator {
             menu.addItem(translateMenu(translator))
         }
-        watch(menu) { [weak self] _ in
+        watch(menu, hasShortcuts: true) { [weak self] _ in
             guard let self else { return }
             sync.title = syncWork == nil ? "Sync to Audio" : "Cancel Sync"
             preferExternal.state = prefersExternal ? .on : .off
@@ -82,7 +82,7 @@ final class SubtitlesFeature: PlayerFeature {
         add(menu, "Reset Delay", "0", [.control]) { [weak self] in self?.adjust("audio-delay", to: 0) { _ in "Audio delay reset" } }
         menu.addItem(.separator())
         let night = add(menu, "Night Mode", "n") { [weak self] in self?.toggleNightMode() }
-        watch(menu) { [player = context.player] _ in night.state = NightMode.isOn(player) ? .on : .off }
+        watch(menu, hasShortcuts: true) { [player = context.player] _ in night.state = NightMode.isOn(player) ? .on : .off }
         return MainMenu.submenu(menu)
     }
 
@@ -130,8 +130,8 @@ final class SubtitlesFeature: PlayerFeature {
         return item
     }
 
-    private func watch(_ menu: NSMenu, _ update: @escaping @MainActor (NSMenu) -> Void) {
-        let updater = MenuUpdater(update)
+    private func watch(_ menu: NSMenu, hasShortcuts: Bool = false, _ update: @escaping @MainActor (NSMenu) -> Void) {
+        let updater = hasShortcuts ? MenuUpdater(update) : ShortcutFreeMenuUpdater(update)
         menu.delegate = updater
         updaters.append(updater)
     }
@@ -161,7 +161,9 @@ final class SubtitlesFeature: PlayerFeature {
     }
 
     private func selectExternalSubtitle() {
-        let subs = context.player.tracks.filter { $0.kind == .sub }
+        // Read live: at fileLoaded the published `tracks` can still describe the previous file.
+        let tracks = context.player.property("track-list")?.array?.compactMap(MPVTrack.init(node:)) ?? []
+        let subs = tracks.filter { $0.kind == .sub }
         guard prefersExternal, !subs.contains(where: { $0.isSelected && $0.isExternal }),
               let external = subs.first(where: \.isExternal) else { return }
         context.perform { try context.player.setProperty("sid", external.id) }
@@ -229,15 +231,4 @@ final class SubtitlesFeature: PlayerFeature {
             context.showOSD("\(error)", seconds: 4)
         }
     }
-}
-
-/// Refreshes a menu each time it opens, so track lists and check marks stay current.
-private final class MenuUpdater: NSObject, NSMenuDelegate {
-    private let update: @MainActor (NSMenu) -> Void
-
-    init(_ update: @escaping @MainActor (NSMenu) -> Void) {
-        self.update = update
-    }
-
-    func menuNeedsUpdate(_ menu: NSMenu) { update(menu) }
 }

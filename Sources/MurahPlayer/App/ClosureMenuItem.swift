@@ -14,3 +14,22 @@ final class ClosureMenuItem: NSMenuItem {
 
     @MainActor @objc private func run() { handler() }
 }
+
+/// Refreshes a menu each time it opens, so dynamic titles, lists and check marks stay current.
+class MenuUpdater: NSObject, NSMenuDelegate {
+    private let update: @MainActor (NSMenu) -> Void
+
+    init(_ update: @escaping @MainActor (NSMenu) -> Void) {
+        self.update = update
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) { update(menu) }
+}
+
+/// For menus without shortcuts, so a key press does not rebuild them while AppKit searches for a match.
+final class ShortcutFreeMenuUpdater: MenuUpdater {
+    @objc func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
+                                    action: UnsafeMutablePointer<Selector?>) -> Bool {
+        false
+    }
+}

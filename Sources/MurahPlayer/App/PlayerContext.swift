@@ -62,7 +62,8 @@ final class PlayerContext {
         if !media.isEmpty { openObservers.forEach { $0(media) } }
         perform {
             for (index, url) in media.enumerated() {
-                try player.load(url, mode: index == 0 ? "replace" : "append", options: options(for: url))
+                // Queued files are resumed by their providers when they load, so only the first is read now.
+                try player.load(url, mode: index == 0 ? "replace" : "append", options: index == 0 ? options(for: url) : [:])
             }
         }
         if !subtitles.isEmpty {

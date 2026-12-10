@@ -9,6 +9,17 @@ public enum Timeline {
         return h > 0 || duration >= 3600 ? "\(h):\(pad(m)):\(pad(s))" : "\(m):\(pad(s))"
     }
 
+    /// "12 min left" or "1 hr 5 min left"; "Watched" once the file counts as finished, nil for an unknown length.
+    public static func timeLeft(position: Double, duration: Double) -> String? {
+        guard duration > 0, duration.isFinite, position.isFinite else { return nil }
+        let left = min(max(duration - position, 0), duration)
+        guard left >= duration * ResumePolicy.trailingFraction else { return "Watched" }
+        let minutes = Int((min(left, 359_999) / 60).rounded(.up))
+        let (h, m) = (minutes / 60, minutes % 60)
+        if h == 0 { return "\(m) min left" }
+        return m == 0 ? "\(h) hr left" : "\(h) hr \(m) min left"
+    }
+
     /// Media time under `x` on a bar `width` points wide, clamped to the file.
     public static func time(atX x: Double, width: Double, duration: Double) -> Double {
         guard width > 0, duration > 0 else { return 0 }

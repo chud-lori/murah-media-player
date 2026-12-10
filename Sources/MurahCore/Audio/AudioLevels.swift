@@ -8,9 +8,7 @@ public struct AudioDecodeError: Error, CustomStringConvertible, Sendable {
     init(_ message: String) { description = message }
 
     init(_ context: String, code: Int32) {
-        var buffer = [CChar](repeating: 0, count: 128)
-        av_strerror(code, &buffer, buffer.count)
-        description = "\(context): \(String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self))"
+        description = "\(context): \(FFmpegStatus.message(code))"
     }
 
     static func check(_ code: Int32, _ context: @autoclosure () -> String) throws {
@@ -85,7 +83,7 @@ public enum AudioLevels {
         func drainDecoder() throws {
             while true {
                 let status = avcodec_receive_frame(decoder, frame)
-                if status == -EAGAIN || status == averrorEOF { return }
+                if status == FFmpegStatus.tryAgain || status == FFmpegStatus.endOfFile { return }
                 try AudioDecodeError.check(status, "Audio decoding")
                 defer { av_frame_unref(frame) }
                 guard let frame else { return }
@@ -121,7 +119,7 @@ public enum AudioLevels {
         while true {
             try Task.checkCancellation()
             let status = av_read_frame(format, packet)
-            if status == averrorEOF { break }
+            if status == FFmpegStatus.endOfFile { break }
             try AudioDecodeError.check(status, "Reading \(url.lastPathComponent)")
             if packet?.pointee.stream_index == index {
                 // A damaged packet costs a few milliseconds of signal; players skip it too.
@@ -143,9 +141,6 @@ public enum AudioLevels {
         }
         return levels
     }
-
-    /// FFERRTAG('E','O','F',' ') is a macro Swift cannot import.
-    private static let averrorEOF: Int32 = -Int32(bitPattern: 0x2046_4F45)
 }
 
 private struct LevelMeter {

@@ -76,15 +76,14 @@ struct ControlBar: View {
     @ViewBuilder
     private func trackMenu(_ kind: MPVTrack.Kind, property: String, symbol: String, help: String, allowsOff: Bool) -> some View {
         let player = context.player
-        let tracks = player.tracks.filter { $0.kind == kind }
-        if tracks.count > (allowsOff ? 0 : 1) {
-            let selection = Binding<Int>(
-                get: { tracks.first(where: \.isSelected)?.id ?? 0 },
-                set: { id in context.perform { id == 0 ? try player.setProperty(property, "no") : try player.setProperty(property, id) } })
+        let choices = TrackChoice.choices(from: player.tracks, kind: kind).filter { allowsOff || $0.id != nil }
+        if choices.count > 1 {
+            let selection = Binding<String>(
+                get: { choices.first(where: \.isSelected)?.propertyValue ?? "no" },
+                set: { value in context.perform { try player.setProperty(property, value) } })
             Menu {
                 Picker(help, selection: selection) {
-                    if allowsOff { Text("Off").tag(0) }
-                    ForEach(tracks) { Text($0.displayName).tag($0.id) }
+                    ForEach(choices, id: \.propertyValue) { Text($0.title).tag($0.propertyValue) }
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
@@ -241,7 +240,6 @@ struct SeekBar: View {
     private static func color(_ kind: SeekMarker.Kind) -> Color {
         switch kind {
         case .bookmark: Color(red: 1, green: 0.8, blue: 0.3)
-        case .chapter: .white.opacity(0.7)
         case .intro, .credits: Color(red: 0.45, green: 0.7, blue: 1)
         }
     }

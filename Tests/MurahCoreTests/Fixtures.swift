@@ -1,7 +1,6 @@
 import Foundation
 
-/// Builds the case the Electron player failed on: MKV with H.264, AC3 and an embedded ASS
-/// subtitle, plus a sidecar SRT that mpv should auto-load.
+/// MKV with H.264, AC3 and an embedded ASS subtitle, plus a sidecar SRT that mpv should auto-load.
 enum Fixtures {
     struct Media {
         let dir: URL

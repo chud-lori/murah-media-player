@@ -1,7 +1,7 @@
 import AppKit
 import MurahCore
 
-/// Package A entry point: controls, OSD, Playback and View menus, window modes and system media.
+/// Controls, OSD, Playback and View menus, window modes and system media.
 @MainActor
 final class UIFeature: PlayerFeature {
     private let context: PlayerContext

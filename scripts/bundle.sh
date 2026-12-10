@@ -2,7 +2,7 @@
 # Builds dist-mac/Murah Player.app with libmpv and its dylibs bundled, then signs it.
 #
 # Signs with SIGN_IDENTITY when that certificate is in the keychain (scripts/macos-signing-cert.sh),
-# otherwise ad-hoc. VERSION overrides CFBundleShortVersionString (the release workflow passes the tag).
+# otherwise ad-hoc. VERSION sets CFBundleShortVersionString and CFBundleVersion (the release workflow passes the tag).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,7 +23,10 @@ rm -rf "$APP"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources" "$CONTENTS/Frameworks"
 cp "$BIN" "$CONTENTS/MacOS/MurahPlayer"
 cp Packaging/Info.plist "$CONTENTS/Info.plist"
-[ -z "${VERSION:-}" ] || plutil -replace CFBundleShortVersionString -string "$VERSION" "$CONTENTS/Info.plist"
+if [ -n "${VERSION:-}" ]; then
+    plutil -replace CFBundleShortVersionString -string "$VERSION" "$CONTENTS/Info.plist"
+    plutil -replace CFBundleVersion -string "$VERSION" "$CONTENTS/Info.plist"
+fi
 strip -x "$CONTENTS/MacOS/MurahPlayer"
 
 ICONSET="$(mktemp -d)/AppIcon.iconset"

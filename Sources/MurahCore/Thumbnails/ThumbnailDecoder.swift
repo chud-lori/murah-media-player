@@ -26,9 +26,6 @@ public actor ThumbnailDecoder {
 
     /// Upper bound on packets read for one thumbnail, so a broken file cannot spin forever.
     private static let packetLimit = 4000
-    // AVERROR_EOF and AVERROR(EAGAIN) are function-like macros, which Swift does not import.
-    private static let errorEOF: Int32 = -0x2046_4F45
-    private static let errorAgain: Int32 = -EAGAIN
 
     public init(url: URL, width: Int) {
         self.url = url
@@ -90,8 +87,8 @@ public actor ThumbnailDecoder {
                 best = time
                 continue
             }
-            if received == Self.errorEOF { break }
-            if received != Self.errorAgain { try check(received, "decode") }
+            if received == FFmpegStatus.endOfFile { break }
+            if received != FFmpegStatus.tryAgain { try check(received, "decode") }
             guard !draining else { break }
             if av_read_frame(format, packet) < 0 {
                 draining = true
@@ -171,10 +168,7 @@ public actor ThumbnailDecoder {
 
     private func check(_ code: Int32, _ step: String) throws {
         guard code < 0 else { return }
-        var buffer = [CChar](repeating: 0, count: 128)
-        av_strerror(code, &buffer, buffer.count)
-        let reason = buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
-        throw ThumbnailError(description: "Preview \(step) failed: \(reason)")
+        throw ThumbnailError(description: "Preview \(step) failed: \(FFmpegStatus.message(code))")
     }
 }
 

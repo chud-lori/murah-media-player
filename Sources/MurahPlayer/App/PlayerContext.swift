@@ -4,7 +4,7 @@ import Observation
 
 /// A point or range on the timeline drawn by the seek bar (bookmarks, intro, credits).
 struct SeekMarker: Identifiable, Equatable {
-    enum Kind: Equatable { case bookmark, chapter, intro, credits }
+    enum Kind: Equatable { case bookmark, intro, credits }
 
     let id: String
     var kind: Kind

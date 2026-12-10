@@ -1,6 +1,6 @@
 # Murah Player: native macOS rewrite
 
-Tracking epic: #3. The Electron app stays in the repo until the Swift app reaches parity; the final PR deletes it.
+Tracking epic: #3. The Swift app replaces the Electron app, which the integration PR removes.
 
 ## Why
 
@@ -46,6 +46,7 @@ Sources/MurahCore            testable engine and logic, no AppKit
   Subtitles/  Audio/         package B
   Library/                   package C
   Thumbnails/                package A
+  Playback/                  shared: timeline maths, shortcut map, overlay layout
 Sources/MurahPlayer          the AppKit app
   App/                       main, AppDelegate, PlayerContext, PlayerFeature, window, VideoLayer, menus (foundation)
   Features/UI/               package A (UIFeature)
@@ -114,7 +115,7 @@ Acceptance: store round-trip and corruption-tolerance tests; natural-sort episod
 
 ### D. Packaging, CI and release (#7)
 
-Owns: `scripts/**` (except the Electron JS files, untouched until removal), `Packaging/**`, `.github/**`, `README.md`, `build/icon.svg` and icon outputs.
+Owns: `scripts/**`, `Packaging/**`, `.github/**`, `README.md`, `build/icon.svg` and icon outputs.
 Consumes: the `MurahPlayer` product; `scripts/bundle.sh` from the foundation.
 Delivers: GitHub Actions on `macos-14`/`macos-15` arm64: `brew install mpv dylibbundler`, `swift build`, `swift test`, `scripts/bundle.sh`, upload the zipped app as an artifact; tag-triggered release with a DMG; README rewritten for the Swift app (build, test, bundle, Gatekeeper note for ad-hoc signing); bundle size report and trimming of unused dylibs (the foundation bundle is 64 MB with 50 dylibs from the Homebrew mpv).
 Acceptance: CI green on a PR; the bundle check prints no `/opt/homebrew` path; README commands copy-paste and work.

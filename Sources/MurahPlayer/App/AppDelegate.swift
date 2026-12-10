@@ -21,10 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let ui = UIFeature(context: context)
         let subtitles = SubtitlesFeature(context: context)
         let library = LibraryFeature(context: context)
-        features = [ui, subtitles, library]
+        let home = HomeFeature(context: context)
+        features = [ui, subtitles, library, home]
 
         do {
-            windowController = try PlayerWindowController(context: context, overlays: library.overlays + subtitles.overlays + ui.overlays)
+            windowController = try PlayerWindowController(context: context, overlays: home.overlays + library.overlays + subtitles.overlays + ui.overlays)
         } catch {
             fatalError("Video output failed to start: \(error)")
         }

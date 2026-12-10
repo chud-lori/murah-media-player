@@ -69,8 +69,13 @@ final class DropTargetView: NSView {
         return true
     }
 
+    /// Local media and subtitle files; anything else dropped on the window is ignored.
+    static func accepts(_ url: URL) -> Bool {
+        url.isFileURL && (MediaTypes.isPlayable(url) || PlayerContext.subtitleExtensions.contains(url.pathExtension.lowercased()))
+    }
+
     private func fileURLs(_ info: NSDraggingInfo) -> [URL] {
         let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
-        return (urls ?? []).filter { MediaTypes.isPlayable($0) || PlayerContext.subtitleExtensions.contains($0.pathExtension.lowercased()) }
+        return (urls ?? []).filter(Self.accepts)
     }
 }

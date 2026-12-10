@@ -39,13 +39,12 @@ final class ControlsModel {
     }
 }
 
-/// Hosts the controls, OSD and idle prompt over the video. Points outside them fall through to
+/// Hosts the controls and OSD over the video. Points outside them fall through to
 /// the views below, so the video, drops and other overlays still get their clicks.
 final class PlayerOverlayView: NSView {
     private let model: ControlsModel
     private let modes: WindowModes
     private let osd: OverlayHostingView<OSDView>
-    private let idle: OverlayHostingView<IdlePrompt>
     private let controls: OverlayHostingView<ControlsOverlay>
     private var doubleClickMonitor: Any?
 
@@ -55,15 +54,13 @@ final class PlayerOverlayView: NSView {
         self.model = model
         self.modes = modes
         osd = OverlayHostingView(rootView: OSDView(context: context))
-        idle = OverlayHostingView(rootView: IdlePrompt(model: model))
         controls = OverlayHostingView(rootView: ControlsOverlay(context: context, model: model, modes: modes))
         super.init(frame: .zero)
 
         osd.isInteractive = { false }
-        idle.isInteractive = { model.isIdle }
         controls.isInteractive = { model.isVisible && !model.isIdle }
         controls.interactiveHeight = ControlBar.height
-        [osd, idle, controls].forEach(addSubview)
+        [osd, controls].forEach(addSubview)
         addTrackingArea(NSTrackingArea(
             rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
         model.onVisibilityChange = { [weak self] in self?.visibilityChanged($0) }
@@ -79,7 +76,6 @@ final class PlayerOverlayView: NSView {
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         osd.frame = bounds
         controls.frame = NSRect(x: 0, y: 0, width: bounds.width, height: ControlBar.height + Self.previewSpace)
-        idle.frame = OverlayLayout(bounds: bounds).idlePrompt
     }
 
     override func mouseMoved(with event: NSEvent) { model.activity() }

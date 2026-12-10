@@ -76,7 +76,7 @@ scripts/macos-signing-cert.sh
 Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which builds the app, tests the bundled dylibs and attaches the DMG to a GitHub Release. To sign releases with the same certificate, export it and store it as repository secrets:
 
 ```sh
-scripts/macos-signing-cert.sh signing.p12   # prints the gh commands for MACOS_CERT_P12 and MACOS_CERT_PASSWORD
+scripts/macos-signing-cert.sh signing.p12   # saves the .p12 and its password file, prints the gh commands
 ```
 
 Without those secrets the release is signed ad-hoc.

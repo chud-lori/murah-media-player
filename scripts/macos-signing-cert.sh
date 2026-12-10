@@ -50,8 +50,10 @@ echo "Created '$NAME' in $KEYCHAIN"
 if [ -n "$P12_OUT" ]; then
     cp "$TMP/signing.p12" "$P12_OUT"
     chmod 600 "$P12_OUT"
-    echo "Saved $P12_OUT (password: $PASS)"
-    echo "Store both as GitHub secrets, then delete the file:"
+    # The password goes to a private file, never to the terminal or shell history.
+    (umask 077 && printf '%s' "$PASS" > "$P12_OUT.password")
+    echo "Saved $P12_OUT and its password in $P12_OUT.password"
+    echo "Store both as GitHub secrets, then delete both files:"
     echo "  base64 -i $P12_OUT | gh secret set MACOS_CERT_P12"
-    echo "  gh secret set MACOS_CERT_PASSWORD --body '$PASS'"
+    echo "  gh secret set MACOS_CERT_PASSWORD < $P12_OUT.password"
 fi

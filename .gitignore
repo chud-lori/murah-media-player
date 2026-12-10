@@ -16,3 +16,4 @@ build/icon.png
 .swiftpm/
 dist-mac/
 *.p12
+*.p12.password

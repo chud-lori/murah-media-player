@@ -29,14 +29,9 @@ for dep in $(otool -L "$TEST_BIN" | tail -n +2 | awk '{print $1}' | grep "^$BREW
     [ -f "$WORK/Frameworks/$bundled" ] || { echo "$bundled is not in the bundle" >&2; exit 1; }
     install_name_tool -change "$dep" "@executable_path/../Frameworks/$bundled" "$TEST_BIN" 2> >(grep -v "invalidate the code signature" >&2)
 done
-# Under Xcode, swift test finds Testing.framework through the platform folder, not an rpath the copy keeps.
+# Under Xcode, swift test finds Testing.framework through the platform folder; the copy's @loader_path rpath finds this link.
 PLATFORM="$(xcrun --sdk macosx --show-sdk-platform-path 2>/dev/null || true)"
-for dir in "$PLATFORM/Developer/Library/Frameworks" /Library/Developer/CommandLineTools/Library/Developer/Frameworks; do
-    if [ -d "$dir/Testing.framework" ]; then
-        otool -l "$TEST_BIN" | grep -qF "path $dir " || install_name_tool -add_rpath "$dir" "$TEST_BIN" 2> >(grep -v "invalidate the code signature" >&2)
-        break
-    fi
-done
+[ -d "$PLATFORM/Developer/Library/Frameworks/Testing.framework" ] && ln -s "$PLATFORM/Developer/Library/Frameworks/Testing.framework" "$WORK/"
 codesign --force --sign - "$TEST_BIN" 2> >(grep -v "replacing existing signature" >&2)
 
 # env sets the variable after nice, since SIP strips DYLD_ variables when launching a system binary.

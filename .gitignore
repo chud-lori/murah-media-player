@@ -10,3 +10,8 @@ build/icon.png
 *.swp
 *.swo
 *~
+
+# Swift
+.build/
+.swiftpm/
+dist-mac/

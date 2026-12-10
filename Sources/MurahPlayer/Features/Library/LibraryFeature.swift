@@ -7,6 +7,8 @@ import SwiftUI
 final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     private let context: PlayerContext
     private let library: Library?
+    /// Lists for the home screen; nil when the library could not be opened.
+    let homeFeed: HomeFeed?
     private let model = LibraryOverlayModel()
 
     /// The file mpv is playing, with what was last sampled from it.
@@ -34,12 +36,6 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     /// Files whose resume position went in as a load option; others are resumed when they load.
     private var startApplied: Set<String> = []
 
-    private lazy var continueView: NSView = {
-        let view = NSHostingView(rootView: ContinueWatchingView(model: model) { [weak self] url in self?.context.open([url]) })
-        view.isHidden = true
-        return view
-    }()
-
     private lazy var skipView: NSView = {
         let view = NSHostingView(rootView: SkipButton(model: model) { [weak self] in self?.skipCurrent() })
         view.isHidden = true
@@ -51,6 +47,7 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     private let goToMenu = NSMenu(title: "Bookmarks")
     private let renameMenu = NSMenu(title: "Rename Bookmark")
     private let deleteMenu = NSMenu(title: "Delete Bookmark")
+    private let recentMenu = NSMenu(title: "Open Recent")
     private var skipItem: NSMenuItem!
     private var autoSkipItem: NSMenuItem!
 
@@ -59,11 +56,13 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         do {
             let library = try Library(store: LibraryStore.standard())
             self.library = library
+            homeFeed = HomeFeed(library: library)
             if let aside = library.setAside {
                 context.showOSD("Library file could not be read, kept a copy as \(aside.lastPathComponent)", seconds: 6)
             }
         } catch {
             library = nil
+            homeFeed = nil
             context.showOSD("Library unavailable: \(error)", seconds: 6)
         }
         super.init()
@@ -79,14 +78,14 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         player.observe("sub-delay") { [weak self] in self?.playing?.subtitleDelay = $0.double ?? 0 }
         player.onEvent { [weak self] event in
             if event == .playbackRestart { self?.tick() }
-            if event == .fileLoaded { self?.resumeIfNeeded() }
+            if event == .fileLoaded { self?.fileLoaded() }
         }
         _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.flush() }
         }
     }
 
-    private lazy var overlayView = LibraryOverlayView(continuePanel: continueView, skipButton: skipView)
+    private lazy var overlayView = LibraryOverlayView(skipButton: skipView)
 
     var overlays: [NSView] { [overlayView] }
 
@@ -116,6 +115,9 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         return [MainMenu.submenu(menu)]
     }()
 
+    /// File > Open Recent, inserted into the File menu by the app.
+    lazy var openRecentItem: NSMenuItem = submenuItem(recentMenu)
+
     // MARK: Menus
 
     private func submenuItem(_ submenu: NSMenu) -> NSMenuItem {
@@ -142,6 +144,14 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
                 }
             }
             if entries.isEmpty { menu.addItem(disabledItem("Nothing to Continue")) }
+        case recentMenu:
+            let entries = library?.recentlyPlayed() ?? []
+            let urls = entries.map { URL(fileURLWithPath: $0.identity.path) }
+            menu.items = zip(urls, RecentMenu.titles(for: urls)).map { url, title in
+                ClosureMenuItem(title: title) { [weak self] in self?.context.open([url]) }
+            }
+            if !entries.isEmpty { menu.addItem(.separator()) }
+            menu.addItem(entries.isEmpty ? disabledItem("Clear Menu") : ClosureMenuItem(title: "Clear Menu") { [weak self] in self?.clearRecent() })
         case goToMenu, renameMenu, deleteMenu:
             let marks = playing.flatMap { library?.bookmarks(for: $0.identity) } ?? []
             let action: @MainActor (LibraryFeature, Bookmark) -> Void = switch menu {
@@ -158,6 +168,14 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         default:
             break
         }
+    }
+
+    private func clearRecent() {
+        guard let library else { return }
+        library.clearRecent()
+        context.perform { try library.save() }
+        NSDocumentController.shared.clearRecentDocuments(nil)
+        homeFeed?.refresh()
     }
 
     private func disabledItem(_ title: String) -> NSMenuItem {
@@ -207,19 +225,26 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         return identity
     }
 
-    /// Files queued after the first get no load options, so they seek to their resume position here.
-    private func resumeIfNeeded() {
-        // An unreadable file is reported when its path changes; here it simply does not resume.
+    /// Records the open so Recent lists the file before its first progress save, then resumes it.
+    private func fileLoaded() {
+        // An unreadable file is reported when its path changes; here it is simply not recorded.
         guard let library, let path = context.player.property("path")?.string, FileManager.default.fileExists(atPath: path),
-              let identity = try? identity(of: URL(fileURLWithPath: path)), let start = library.resumeStart(for: identity) else { return }
+              let identity = try? identity(of: URL(fileURLWithPath: path)) else { return }
+        library.recordOpen(identity)
+        context.perform { try library.save() }
+        resumeIfNeeded(identity, in: library)
+    }
+
+    /// Files queued after the first get no load options, so they seek to their resume position here.
+    private func resumeIfNeeded(_ identity: FileIdentity, in library: Library) {
+        guard let start = library.resumeStart(for: identity) else { return }
         if startApplied.remove(identity.path) == nil { context.perform { try context.player.seek(to: start) } }
         context.showOSD("Resumed at \(Timeline.format(start))")
     }
 
     private func idleChanged(_ idle: Bool) {
         isIdle = idle
-        model.entries = idle ? library?.continueWatching() ?? [] : []
-        continueView.isHidden = model.entries.isEmpty
+        if idle { homeFeed?.refresh() }
         updateTimer()
     }
 
@@ -266,6 +291,8 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
             show.subtitleDelay = current.subtitleDelay == 0 ? nil : current.subtitleDelay
         }
         context.perform { try library.save() }
+        // mpv may report idle before the path change that flushes the last file.
+        if isIdle { homeFeed?.refresh() }
     }
 
     private func reachedEnd() {

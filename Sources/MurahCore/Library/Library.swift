@@ -54,15 +54,25 @@ public final class Library {
         }
     }
 
+    /// Puts a file at the top of the recent list as soon as it opens, keeping any saved position.
+    public func recordOpen(_ identity: FileIdentity, now: Date = Date()) {
+        update(identity, now: now) { _ in }
+    }
+
     /// Unfinished files that still exist, most recent first.
     public func continueWatching(limit: Int = 8) -> [FileRecord] {
-        // Lazy, so only as many files are checked on disk as the list shows.
-        Array(data.files
-            .filter { !$0.finished && ResumePolicy.start(position: $0.position, duration: $0.duration) != nil }
-            .sorted { $0.lastPlayed > $1.lastPlayed }
-            .lazy
-            .filter { FileManager.default.fileExists(atPath: $0.identity.path) }
-            .prefix(limit))
+        latestExisting(limit: limit) { !$0.finished && ResumePolicy.start(position: $0.position, duration: $0.duration) != nil }
+    }
+
+    /// Files played since the recent list was last cleared, finished or not, most recent first.
+    public func recentlyPlayed(limit: Int = 10) -> [FileRecord] {
+        let cleared = data.recentClearedAt ?? .distantPast
+        return latestExisting(limit: limit) { $0.lastPlayed > cleared }
+    }
+
+    /// Empties the recent list without forgetting resume positions, bookmarks or show memory.
+    public func clearRecent(now: Date = Date()) {
+        data.recentClearedAt = now
     }
 
     // MARK: Bookmarks
@@ -111,6 +121,17 @@ public final class Library {
     }
 
     // MARK: Private
+
+    /// One record per path, newest first; only as many files are checked on disk as the list shows.
+    private func latestExisting(limit: Int, where include: (FileRecord) -> Bool) -> [FileRecord] {
+        var seen: Set<String> = []
+        var result: [FileRecord] = []
+        for record in data.files.filter(include).sorted(by: { $0.lastPlayed > $1.lastPlayed }) where result.count < limit {
+            guard seen.insert(record.identity.path).inserted, FileManager.default.fileExists(atPath: record.identity.path) else { continue }
+            result.append(record)
+        }
+        return result
+    }
 
     /// Exact match first; otherwise the same content whose old path is gone, i.e. a rename or move.
     private func index(for identity: FileIdentity) -> Int? {

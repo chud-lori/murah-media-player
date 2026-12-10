@@ -7,39 +7,7 @@ import SwiftUI
 @MainActor
 @Observable
 final class LibraryOverlayModel {
-    var entries: [FileRecord] = []
     var skip: SkipRange.Kind?
-}
-
-struct ContinueWatchingView: View {
-    let model: LibraryOverlayModel
-    let open: (URL) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Continue watching").font(.headline)
-            ForEach(model.entries, id: \.identity) { record in
-                let url = URL(fileURLWithPath: record.identity.path)
-                Button {
-                    open(url)
-                } label: {
-                    HStack {
-                        Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                        Spacer()
-                        Text(Timeline.format(record.position)).monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            Spacer(minLength: 0)
-        }
-        .font(.callout)
-        .foregroundStyle(.white)
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
-    }
 }
 
 struct SkipButton: View {
@@ -56,16 +24,14 @@ struct SkipButton: View {
     }
 }
 
-/// Places the continue-watching panel and skip button by `OverlayLayout`; clicks elsewhere fall through.
+/// Places the skip button by `OverlayLayout`; clicks elsewhere fall through.
 final class LibraryOverlayView: NSView {
-    private let continuePanel: NSView
     private let skipButton: NSView
 
-    init(continuePanel: NSView, skipButton: NSView) {
-        self.continuePanel = continuePanel
+    init(skipButton: NSView) {
         self.skipButton = skipButton
         super.init(frame: .zero)
-        [continuePanel, skipButton].forEach(addSubview)
+        addSubview(skipButton)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -76,8 +42,6 @@ final class LibraryOverlayView: NSView {
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
-        let layout = OverlayLayout(bounds: bounds)
-        continuePanel.frame = layout.continuePanel ?? .zero
-        skipButton.frame = layout.skipButton
+        skipButton.frame = OverlayLayout(bounds: bounds).skipButton
     }
 }

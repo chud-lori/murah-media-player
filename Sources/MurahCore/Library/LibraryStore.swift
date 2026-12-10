@@ -8,6 +8,8 @@ public struct LibraryData: Codable, Equatable, Sendable {
     public var files: [FileRecord] = []
     /// Keyed by the folder that holds the episodes.
     public var shows: [String: ShowMemory] = [:]
+    /// Files last played at or before this time are left out of the recent list.
+    public var recentClearedAt: Date?
 
     public init() {}
 
@@ -17,6 +19,7 @@ public struct LibraryData: Codable, Equatable, Sendable {
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
         files = try c.decodeIfPresent([FileRecord].self, forKey: .files) ?? []
         shows = try c.decodeIfPresent([String: ShowMemory].self, forKey: .shows) ?? [:]
+        recentClearedAt = try c.decodeIfPresent(Date.self, forKey: .recentClearedAt)
     }
 }
 

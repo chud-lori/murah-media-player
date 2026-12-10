@@ -7,6 +7,8 @@ import SwiftUI
 final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     private let context: PlayerContext
     private let library: Library?
+    /// Lists for the home screen; nil when the library could not be opened.
+    let homeFeed: HomeFeed?
     private let model = LibraryOverlayModel()
 
     /// The file mpv is playing, with what was last sampled from it.
@@ -51,6 +53,7 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     private let goToMenu = NSMenu(title: "Bookmarks")
     private let renameMenu = NSMenu(title: "Rename Bookmark")
     private let deleteMenu = NSMenu(title: "Delete Bookmark")
+    private let recentMenu = NSMenu(title: "Open Recent")
     private var skipItem: NSMenuItem!
     private var autoSkipItem: NSMenuItem!
 
@@ -59,11 +62,13 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         do {
             let library = try Library(store: LibraryStore.standard())
             self.library = library
+            homeFeed = HomeFeed(library: library)
             if let aside = library.setAside {
                 context.showOSD("Library file could not be read, kept a copy as \(aside.lastPathComponent)", seconds: 6)
             }
         } catch {
             library = nil
+            homeFeed = nil
             context.showOSD("Library unavailable: \(error)", seconds: 6)
         }
         super.init()
@@ -116,6 +121,9 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         return [MainMenu.submenu(menu)]
     }()
 
+    /// File > Open Recent, inserted into the File menu by the app.
+    lazy var openRecentItem: NSMenuItem = submenuItem(recentMenu)
+
     // MARK: Menus
 
     private func submenuItem(_ submenu: NSMenu) -> NSMenuItem {
@@ -142,6 +150,14 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
                 }
             }
             if entries.isEmpty { menu.addItem(disabledItem("Nothing to Continue")) }
+        case recentMenu:
+            let entries = library?.recentlyPlayed() ?? []
+            menu.items = entries.map { record in
+                let url = URL(fileURLWithPath: record.identity.path)
+                return ClosureMenuItem(title: url.lastPathComponent) { [weak self] in self?.context.open([url]) }
+            }
+            if !entries.isEmpty { menu.addItem(.separator()) }
+            menu.addItem(entries.isEmpty ? disabledItem("Clear Menu") : ClosureMenuItem(title: "Clear Menu") { [weak self] in self?.clearRecent() })
         case goToMenu, renameMenu, deleteMenu:
             let marks = playing.flatMap { library?.bookmarks(for: $0.identity) } ?? []
             let action: @MainActor (LibraryFeature, Bookmark) -> Void = switch menu {
@@ -158,6 +174,14 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         default:
             break
         }
+    }
+
+    private func clearRecent() {
+        guard let library else { return }
+        library.clearRecent()
+        context.perform { try library.save() }
+        NSDocumentController.shared.clearRecentDocuments(nil)
+        homeFeed?.refresh()
     }
 
     private func disabledItem(_ title: String) -> NSMenuItem {
@@ -220,6 +244,7 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         isIdle = idle
         model.entries = idle ? library?.continueWatching() ?? [] : []
         continueView.isHidden = model.entries.isEmpty
+        if idle { homeFeed?.refresh() }
         updateTimer()
     }
 
@@ -266,6 +291,8 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
             show.subtitleDelay = current.subtitleDelay == 0 ? nil : current.subtitleDelay
         }
         context.perform { try library.save() }
+        // mpv may report idle before the path change that flushes the last file.
+        if isIdle { homeFeed?.refresh() }
     }
 
     private func reachedEnd() {

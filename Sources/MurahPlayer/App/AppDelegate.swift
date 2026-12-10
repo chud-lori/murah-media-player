@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         context.window = windowController.window
         NSApp.mainMenu = MainMenu.build(featureMenus: features.flatMap(\.menus), target: self)
+        NSApp.mainMenu?.item(withTitle: "File")?.submenu?.insertItem(library.openRecentItem, at: 1)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

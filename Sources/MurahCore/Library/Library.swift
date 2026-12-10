@@ -54,6 +54,11 @@ public final class Library {
         }
     }
 
+    /// Puts a file at the top of the recent list as soon as it opens, keeping any saved position.
+    public func recordOpen(_ identity: FileIdentity, now: Date = Date()) {
+        update(identity, now: now) { _ in }
+    }
+
     /// Unfinished files that still exist, most recent first.
     public func continueWatching(limit: Int = 8) -> [FileRecord] {
         latestExisting(limit: limit) { !$0.finished && ResumePolicy.start(position: $0.position, duration: $0.duration) != nil }

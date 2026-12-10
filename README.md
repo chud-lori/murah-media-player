@@ -19,7 +19,8 @@ Apple's own AVFoundation does not help: it cannot open MKV at all. So the player
 - Playback: seek with a thumbnail preview, speed, frame step, A-B loop, screenshots to the Desktop.
 - Window: sized to the video, full screen, float on top, a mini player (a small floating window in the corner of the screen), and controls that hide after 2 seconds.
 - System: media keys and Now Playing, and the Mac stays awake while a video plays.
-- Memory: resume where you left off, a continue-watching list on the start screen, the next episode in the folder, and per-show subtitle and audio language and subtitle delay.
+- Home screen: with nothing played yet, a centred drop zone with an "Open File..." button and the formats it plays. With history, Continue Watching cards show the frame where playback stopped, a progress bar, the title and the time left, and click to resume; below them, Recent lists the last files opened. Files that no longer exist are hidden.
+- Memory: resume where you left off, File > Open Recent (with Clear Menu, which keeps resume positions and bookmarks), the next episode in the folder, and per-show subtitle and audio language and subtitle delay.
 
 Beyond the basics:
 
@@ -30,6 +31,8 @@ Beyond the basics:
 - **On-device subtitle translation** (macOS 15 or later). Translates the current text subtitle with Apple's Translation framework. The first time you pick a language, macOS asks to download its language pack; after that it works offline and the text never leaves the Mac.
 
 Private by default: the app opens local files only, makes no network requests of its own, does not follow links inside playlists or media files, and does not load mpv config files or scripts.
+
+What the app remembers stays in `~/Library/Application Support/Murah Player`: the library file and the home screen thumbnails (small JPEGs, at most 200, oldest removed first). Nothing is ever written next to your videos.
 
 ## Install
 

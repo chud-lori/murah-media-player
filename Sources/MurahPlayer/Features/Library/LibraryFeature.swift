@@ -78,7 +78,7 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         player.observe("sub-delay") { [weak self] in self?.playing?.subtitleDelay = $0.double ?? 0 }
         player.onEvent { [weak self] event in
             if event == .playbackRestart { self?.tick() }
-            if event == .fileLoaded { self?.resumeIfNeeded() }
+            if event == .fileLoaded { self?.fileLoaded() }
         }
         _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.flush() }
@@ -146,9 +146,9 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
             if entries.isEmpty { menu.addItem(disabledItem("Nothing to Continue")) }
         case recentMenu:
             let entries = library?.recentlyPlayed() ?? []
-            menu.items = entries.map { record in
-                let url = URL(fileURLWithPath: record.identity.path)
-                return ClosureMenuItem(title: url.lastPathComponent) { [weak self] in self?.context.open([url]) }
+            let urls = entries.map { URL(fileURLWithPath: $0.identity.path) }
+            menu.items = zip(urls, RecentMenu.titles(for: urls)).map { url, title in
+                ClosureMenuItem(title: title) { [weak self] in self?.context.open([url]) }
             }
             if !entries.isEmpty { menu.addItem(.separator()) }
             menu.addItem(entries.isEmpty ? disabledItem("Clear Menu") : ClosureMenuItem(title: "Clear Menu") { [weak self] in self?.clearRecent() })
@@ -225,11 +225,20 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         return identity
     }
 
-    /// Files queued after the first get no load options, so they seek to their resume position here.
-    private func resumeIfNeeded() {
-        // An unreadable file is reported when its path changes; here it simply does not resume.
+    /// Records the open so Recent lists the file before its first progress save, then resumes it.
+    private func fileLoaded() {
+        // An unreadable file is reported when its path changes; here it is simply not recorded.
         guard let library, let path = context.player.property("path")?.string, FileManager.default.fileExists(atPath: path),
-              let identity = try? identity(of: URL(fileURLWithPath: path)), let start = library.resumeStart(for: identity) else { return }
+              let identity = try? identity(of: URL(fileURLWithPath: path)) else { return }
+        library.recordOpen(identity)
+        context.perform { try library.save() }
+        homeFeed?.refresh()
+        resumeIfNeeded(identity, in: library)
+    }
+
+    /// Files queued after the first get no load options, so they seek to their resume position here.
+    private func resumeIfNeeded(_ identity: FileIdentity, in library: Library) {
+        guard let start = library.resumeStart(for: identity) else { return }
         if startApplied.remove(identity.path) == nil { context.perform { try context.player.seek(to: start) } }
         context.showOSD("Resumed at \(Timeline.format(start))")
     }

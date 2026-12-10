@@ -41,10 +41,10 @@ public actor ThumbnailDecoder {
         // Demuxers without an index (MPEG-TS) can land past the keyframe, so step back and retry.
         var time = seconds
         for backoff in [0.0, 2, 8, 30] {
+            if backoff > 0 { av_frame_unref(frame) }
             let from = max(seconds - backoff, 0)
             time = try decodeKeyframe(from: from, upTo: backoff > 0 ? seconds : nil, fallback: seconds)
             if time <= seconds + 0.05 || from == 0 { break }
-            av_frame_unref(frame)
         }
         defer { av_frame_unref(frame) }
         return Thumbnail(image: try scale(frame), time: time)
@@ -61,7 +61,10 @@ public actor ThumbnailDecoder {
         let stream = format.pointee.streams[Int(streamIndex)]!.pointee
         // Int64.min is AV_NOPTS_VALUE; transport streams often start well after zero.
         let start = stream.start_time == Int64.min ? 0 : stream.start_time
-        let target = start + Int64(seconds / av_q2d(stream.time_base))
+        guard let offset = Int64(exactly: (seconds / av_q2d(stream.time_base)).rounded(.down)) else {
+            throw ThumbnailError(description: "No frame near \(Timeline.format(seconds))")
+        }
+        let target = start &+ offset
         try check(av_seek_frame(format, streamIndex, target, AVSEEK_FLAG_BACKWARD), "seek")
         avcodec_flush_buffers(codec)
 
@@ -79,7 +82,7 @@ public actor ThumbnailDecoder {
             let received = avcodec_receive_frame(codec, frame)
             if received == 0 {
                 let pts = frame.pointee.best_effort_timestamp
-                let time = pts == Int64.min ? fallback : Double(pts - start) * av_q2d(stream.time_base)
+                let time = pts == Int64.min ? fallback : Double(pts &- start) * av_q2d(stream.time_base)
                 guard let limit else { return time }
                 if time > limit + 0.05 { return takeBest() ?? time }
                 av_frame_unref(spare)
@@ -138,11 +141,14 @@ public actor ThumbnailDecoder {
     }
 
     private func scale(_ source: UnsafeMutablePointer<AVFrame>) throws -> CGImage {
-        guard let scaled = ffmpeg.scaled, let scaler = ffmpeg.scaler else { throw ThumbnailError(description: "Preview unavailable") }
+        guard let scaled = ffmpeg.scaled, let scaler = ffmpeg.scaler, source.pointee.width > 0, source.pointee.height > 0 else {
+            throw ThumbnailError(description: "Preview unavailable")
+        }
         let aspect = source.pointee.sample_aspect_ratio
         let pixelAspect = aspect.num > 0 && aspect.den > 0 ? av_q2d(aspect) : 1
         let displayWidth = Double(source.pointee.width) * pixelAspect
-        let height = max(2, Int((Double(width) * Double(source.pointee.height) / displayWidth).rounded()))
+        // A crafted pixel aspect must not ask for a huge image.
+        let height = Int(min(max(2, (Double(width) * Double(source.pointee.height) / displayWidth).rounded()), Double(width * 4)))
 
         av_frame_unref(scaled)
         scaled.pointee.width = Int32(width)

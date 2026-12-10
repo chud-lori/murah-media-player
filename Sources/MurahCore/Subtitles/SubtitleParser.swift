@@ -14,8 +14,14 @@ public struct SubtitleCue: Sendable, Equatable {
 }
 
 public enum SubtitleParser {
+    /// Real subtitle files stay under a few hundred kilobytes.
+    static let maxFileSize = 20_000_000
+    /// No film runs 100 hours; longer times are damage or a crafted file.
+    static let maxTime = 100.0 * 3600
     /// Parses SRT or ASS/SSA by extension. Files that are not UTF-8 are read as Windows-1252.
     public static func parse(_ url: URL) throws -> [SubtitleCue] {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= maxFileSize else { throw SubtitleSyncError.fileTooLarge }
         let data = try Data(contentsOf: url)
         let source = String(data: data, encoding: .utf8)
             ?? String(data: data, encoding: .windowsCP1252)
@@ -86,10 +92,10 @@ public enum SubtitleParser {
         guard (2...3).contains(parts.count) else { return nil }
         var total = 0.0
         for part in parts {
-            guard let value = Double(part), value >= 0 else { return nil }
+            guard let value = Double(part), value.isFinite, value >= 0 else { return nil }
             total = total * 60 + value
         }
-        return total
+        return total < maxTime ? total : nil
     }
 
     private static func normalized(_ source: String) -> String {

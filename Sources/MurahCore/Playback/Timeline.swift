@@ -3,7 +3,7 @@ public enum Timeline {
     /// "1:05" or "1:02:03"; pass the media `duration` so short times keep the hour field
     /// in long files and the label does not change width while playing.
     public static func format(_ seconds: Double, duration: Double = 0) -> String {
-        let total = Int(seconds.isFinite ? max(seconds, 0) : 0)
+        let total = Int(seconds.isFinite ? min(max(seconds, 0), 359_999) : 0)
         let (h, m, s) = (total / 3600, total / 60 % 60, total % 60)
         let pad: (Int) -> String = { $0 < 10 ? "0\($0)" : "\($0)" }
         return h > 0 || duration >= 3600 ? "\(h):\(pad(m)):\(pad(s))" : "\(m):\(pad(s))"

@@ -50,6 +50,41 @@ private struct SpeechFixture {
     #expect(abs(Double(first) / 100 - fixture.bursts[0].start) < 0.05)
 }
 
+@Test func decodesAudioWhoseChannelLayoutChangesMidStream() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("murah-layout-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var joined = Data()
+    for (name, layout) in [("surround", "5.1"), ("stereo", "stereo")] {
+        let part = dir.appendingPathComponent("\(name).ac3")
+        try Fixtures.run(Fixtures.ffmpeg(), [
+            "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=48000:duration=1",
+            "-af", "aformat=channel_layouts=\(layout)", "-c:a", "ac3", part.path,
+        ])
+        joined += try Data(contentsOf: part)
+    }
+    let mixed = dir.appendingPathComponent("mixed.ac3")
+    try joined.write(to: mixed)
+
+    let levels = try AudioLevels.decode(mixed)
+    #expect(abs(levels.count - 200) <= 5)
+    #expect(levels[150] > 0.01)
+}
+
+@Test func refusesAudioThatStartsHoursAfterTheFile() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("murah-lead-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("late.mka")
+    try Fixtures.run(Fixtures.ffmpeg(), [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "sine=duration=1", "-itsoffset", "25200", "-f", "lavfi", "-i", "sine=duration=1",
+        "-map", "0", "-map", "1", "-c:a", "ac3", file.path,
+    ])
+    let error = #expect(throws: AudioDecodeError.self) { try AudioLevels.decode(file, streamIndex: 1) }
+    #expect(error?.description == "Audio timestamps are not usable")
+}
+
 @Test(arguments: [3.2, -4.75, 0.6, -0.3, 17.05, -41.2])
 func syncRecoversKnownOffsetFromEncodedAudio(offset: Double) throws {
     let fixture = try SpeechFixture()

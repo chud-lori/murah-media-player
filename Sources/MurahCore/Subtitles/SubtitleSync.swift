@@ -11,13 +11,14 @@ public struct SyncResult: Sendable, Equatable {
 }
 
 public enum SubtitleSyncError: Error, CustomStringConvertible, Sendable, Equatable {
-    case noCues, noSpeech, noMatch
+    case noCues, noSpeech, noMatch, fileTooLarge
 
     public var description: String {
         switch self {
         case .noCues: "The subtitle file has no timed lines"
         case .noSpeech: "No clear speech found in the audio"
         case .noMatch: "Could not match the subtitles to the speech"
+        case .fileTooLarge: "The subtitle file is too large"
         }
     }
 }
@@ -42,15 +43,11 @@ public enum SubtitleSync {
 
     public static func offset(speech: [Bool], cues: [SubtitleCue], frameDuration: Double = AudioLevels.frameDuration,
                               maxOffset: Double = maxOffset) throws -> SyncResult {
-        guard let lastEnd = cues.map(\.end).max() else { throw SubtitleSyncError.noCues }
+        let cues = cues.filter { $0.start.isFinite && $0.end.isFinite }
+        guard !cues.isEmpty else { throw SubtitleSyncError.noCues }
         guard speech.contains(true), speech.contains(false) else { throw SubtitleSyncError.noSpeech }
 
-        var subtitle = [Float](repeating: 0, count: max(Int((lastEnd / frameDuration).rounded()), 1))
-        for cue in cues {
-            let start = max(Int((cue.start / frameDuration).rounded()), 0)
-            let end = min(Int((cue.end / frameDuration).rounded()), subtitle.count)
-            if start < end { for i in start..<end { subtitle[i] = 1 } }
-        }
+        var subtitle = signal(cues, frameDuration: frameDuration, limit: speech.count + Int(maxOffset / frameDuration))
         guard subtitle.contains(0) else { throw SubtitleSyncError.noCues }
         let audio = centered(speech.map { $0 ? 1 : 0 })
         subtitle = centered(subtitle)
@@ -74,6 +71,18 @@ public enum SubtitleSync {
         return SyncResult(offset: Double(lags[best]) * frameDuration,
                           score: Double(values[best]) / energy.squareRoot(),
                           prominence: prominence)
+    }
+
+    /// 1 while a cue shows, per frame. Cues past `limit` frames cannot meet the audio, so they cost no memory.
+    static func signal(_ cues: [SubtitleCue], frameDuration: Double, limit: Int) -> [Float] {
+        let frame = { (time: Double) in Int(min(max((time / frameDuration).rounded(), 0), Double(limit))) }
+        var signal = [Float](repeating: 0, count: max(frame(cues.map(\.end).max() ?? 0), 1))
+        for cue in cues {
+            let start = frame(cue.start)
+            let end = frame(cue.end)
+            if start < end { for i in start..<end { signal[i] = 1 } }
+        }
+        return signal
     }
 
     private static func centered(_ x: [Float]) -> [Float] {

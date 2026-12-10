@@ -15,6 +15,9 @@ import Testing
 
     let again = try await decoder.thumbnail(at: 5)
     #expect(again.image.width == 160)
+
+    // A time far beyond Int64 stream ticks used to trap converting the seek target.
+    await #expect(throws: ThumbnailError.self) { try await decoder.thumbnail(at: 1e300) }
 }
 
 @Test func seeksToTheKeyframeBeforeTheTimeInATransportStream() async throws {
@@ -31,6 +34,23 @@ import Testing
     let thumbnail = try await ThumbnailDecoder(url: ts, width: 96).thumbnail(at: 3.5)
     #expect(thumbnail.time > 2.9 && thumbnail.time <= 3.5, "\(thumbnail.time)")
     #expect(thumbnail.image.width == 96 && thumbnail.image.height == 54)
+}
+
+@Test func keyframesFarApartDoNotEmptyTheFrameBeforeScaling() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("murah-gop-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let ts = dir.appendingPathComponent("sparse.ts")
+    try Fixtures.run(Fixtures.ffmpeg(), [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc2=size=64x36:rate=10:duration=110",
+        "-c:v", "libx264", "-preset", "ultrafast", "-x264-params", "keyint=1000:min-keyint=1000:scenecut=0",
+        "-pix_fmt", "yuv420p", ts.path,
+    ])
+
+    // Every backoff lands past the time here, which used to scale an emptied frame and trap.
+    let thumbnail = try await ThumbnailDecoder(url: ts, width: 64).thumbnail(at: 35)
+    #expect(thumbnail.image.width == 64 && thumbnail.image.height == 36)
 }
 
 @Test func reportsMissingVideoStream() async throws {
@@ -119,6 +139,7 @@ import Testing
     (5, 4000, "0:00:05"),
     (-3, 0, "0:00"),
     (.nan, 0, "0:00"),
+    (1e300, 0, "99:59:59"),
 ])
 func formatsTime(seconds: Double, duration: Double, expected: String) {
     #expect(Timeline.format(seconds, duration: duration) == expected)

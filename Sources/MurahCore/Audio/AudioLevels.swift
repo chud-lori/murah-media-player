@@ -30,7 +30,11 @@ public enum AudioLevels {
     public static func decode(_ url: URL, streamIndex: Int? = nil,
                               progress: (@Sendable (Double) -> Void)? = nil) throws -> [Float] {
         var format: UnsafeMutablePointer<AVFormatContext>?
-        try AudioDecodeError.check(avformat_open_input(&format, url.path, nil, nil), "Cannot open \(url.lastPathComponent)")
+        var options: OpaquePointer?
+        // Local files only: no network or concat protocols reachable from a crafted path.
+        av_dict_set(&options, "protocol_whitelist", "file", 0)
+        defer { av_dict_free(&options) }
+        try AudioDecodeError.check(avformat_open_input(&format, "file:" + url.path, nil, &options), "Cannot open \(url.lastPathComponent)")
         defer { avformat_close_input(&format) }
         try AudioDecodeError.check(avformat_find_stream_info(format, nil), "Cannot read \(url.lastPathComponent)")
         guard let format else { throw AudioDecodeError("Cannot open \(url.lastPathComponent)") }
@@ -55,6 +59,7 @@ public enum AudioLevels {
         defer { av_frame_free(&frame) }
         var resampler: OpaquePointer?
         defer { swr_free(&resampler) }
+        var resamplerInput: (format: Int32, rate: Int32, channels: Int32)?
 
         let timeBase = av_q2d(stream.pointee.time_base)
         let fileStart = format.pointee.start_time == Int64.min ? 0 : Double(format.pointee.start_time) / Double(AV_TIME_BASE)
@@ -84,7 +89,13 @@ public enum AudioLevels {
                 try AudioDecodeError.check(status, "Audio decoding")
                 defer { av_frame_unref(frame) }
                 guard let frame else { return }
-                if resampler == nil {
+                let input = (format: frame.pointee.format, rate: frame.pointee.sample_rate, channels: frame.pointee.ch_layout.nb_channels)
+                // Streams can switch layout or rate mid-way (5.1 to 2.0 at an ad break), so rebuild on a change.
+                if resamplerInput.map({ $0 != input }) ?? true {
+                    if resampler != nil {
+                        try convert(nil)
+                        swr_free(&resampler)
+                    }
                     var mono = AVChannelLayout()
                     av_channel_layout_default(&mono, 1)
                     var layout = frame.pointee.ch_layout
@@ -94,6 +105,7 @@ public enum AudioLevels {
                                             &layout, AVSampleFormat(frame.pointee.format), frame.pointee.sample_rate, 0, nil),
                         "Audio resampling")
                     try AudioDecodeError.check(swr_init(resampler), "Audio resampling")
+                    resamplerInput = input
                 }
                 let pts = frame.pointee.best_effort_timestamp
                 let time = pts == Int64.min ? nil : Double(pts) * timeBase - fileStart
@@ -122,6 +134,7 @@ public enum AudioLevels {
         if resampler != nil { try convert(nil) }
 
         var levels = meter.levels
+        guard abs(origin ?? 0) <= 6 * 3600 else { throw AudioDecodeError("Audio timestamps are not usable") }
         let lead = Int(((origin ?? 0) / frameDuration).rounded())
         if lead > 0 {
             levels.insert(contentsOf: repeatElement(0, count: lead), at: 0)

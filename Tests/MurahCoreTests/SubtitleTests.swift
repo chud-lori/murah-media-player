@@ -174,6 +174,45 @@ func recoversOffsetFromSyntheticSignals(offset: Double) throws {
     #expect(abs(result.offset - 6.4) < 0.1)
 }
 
+@Test func dropsCuesWithNonFiniteOrHugeTimes() {
+    let srt = """
+    1
+    inf --> nan
+    Not a number
+
+    2
+    00:00:01,000 --> 1e300:00:00,000
+    Far too long
+
+    3
+    00:00:01,000 --> 120:00:00,000
+    Past any film
+
+    4
+    00:00:02,000 --> 00:00:03,000
+    Kept
+
+    """
+    #expect(SubtitleParser.parseSRT(srt) == [SubtitleCue(start: 2, end: 3, text: "Kept")])
+}
+
+@Test func farOrInfiniteCuesDoNotStretchTheSubtitleSignal() throws {
+    let speech = speechBursts(seconds: 120, seed: 8)
+    let cues = speech + [
+        SubtitleCue(start: 10, end: .infinity, text: ""), SubtitleCue(start: .nan, end: 5, text: ""),
+        SubtitleCue(start: 359_000, end: 359_999, text: ""),
+    ]
+    let result = try SubtitleSync.offset(speech: frames(speech, seconds: 120), cues: cues)
+    #expect(abs(result.offset) < 0.1, "got \(result.offset)")
+}
+
+@Test func subtitleSignalStopsAtTheSearchLimit() {
+    let late = [SubtitleCue(start: 1, end: 2, text: ""), SubtitleCue(start: 359_000, end: 359_999, text: "")]
+    let signal = SubtitleSync.signal(late, frameDuration: 0.01, limit: 18_000)
+    #expect(signal.count == 18_000)
+    #expect(signal[150] == 1 && signal[17_999] == 0)
+}
+
 @Test func failsWithoutSpeechOrCues() {
     let cues = speechBursts(seconds: 60, seed: 1)
     #expect(throws: SubtitleSyncError.noSpeech) {

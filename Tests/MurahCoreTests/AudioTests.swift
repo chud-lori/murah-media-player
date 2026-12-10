@@ -50,8 +50,7 @@ private struct SpeechFixture {
     #expect(abs(Double(first) / 100 - fixture.bursts[0].start) < 0.05)
 }
 
-// Serialized so the synchronous ffmpeg runs leave cooperative threads for the other tests.
-@Test(.serialized, arguments: [3.2, -4.75, 0.6, -0.3, 17.05, -41.2])
+@Test(arguments: [3.2, -4.75, 0.6, -0.3, 17.05, -41.2])
 func syncRecoversKnownOffsetFromEncodedAudio(offset: Double) throws {
     let fixture = try SpeechFixture()
     defer { try? FileManager.default.removeItem(at: fixture.dir) }
@@ -59,7 +58,7 @@ func syncRecoversKnownOffsetFromEncodedAudio(offset: Double) throws {
     #expect(abs(result.offset - offset) < 0.1, "got \(result.offset)")
 }
 
-@Test(.serialized, arguments: ["anoisesrc=a=0.2:c=pink:d=60", "sine=frequency=300:d=60", "anullsrc=d=60"])
+@Test(arguments: ["anoisesrc=a=0.2:c=pink:d=60", "sine=frequency=300:d=60", "anullsrc=d=60"])
 func syncFailsClearlyWithoutSpeech(source: String) throws {
     let fixture = try SpeechFixture(seconds: 60)
     defer { try? FileManager.default.removeItem(at: fixture.dir) }

@@ -47,11 +47,12 @@ import Testing
     await #expect(throws: ThumbnailError.self) { try await decoder.thumbnail(at: 0) }
 }
 
+// The fake decoders run on the main actor, so tests blocking cooperative threads cannot starve them.
 @MainActor
 @Test func burstOfRequestsDecodesOnlyTheLatest() async throws {
     let calls = DecodeLog()
-    let provider = ThumbnailProvider(interval: 1, capacity: 10) { time in
-        await calls.record(time)
+    let provider = ThumbnailProvider(interval: 1, capacity: 10) { @MainActor time in
+        calls.record(time)
         return Thumbnail(image: blankImage(), time: time)
     }
     for second in 0..<20 { provider.request(Double(second)) }
@@ -62,10 +63,10 @@ import Testing
 @MainActor
 @Test func requestsDuringDecodeCollapseToTheLatest() async throws {
     let calls = DecodeLog()
-    let provider = ThumbnailProvider(interval: 1, capacity: 10) { time in
-        await calls.record(time)
+    let provider = ThumbnailProvider(interval: 1, capacity: 10) { @MainActor time in
+        calls.record(time)
         try await Task.sleep(for: .milliseconds(100))
-        await calls.finish()
+        calls.finish()
         return Thumbnail(image: blankImage(), time: time)
     }
     provider.request(0)
@@ -79,8 +80,8 @@ import Testing
 @MainActor
 @Test func cachesPerBucketAndEvictsTheOldest() async throws {
     let calls = DecodeLog()
-    let provider = ThumbnailProvider(interval: 10, capacity: 2) { time in
-        await calls.record(time)
+    let provider = ThumbnailProvider(interval: 10, capacity: 2) { @MainActor time in
+        calls.record(time)
         return Thumbnail(image: blankImage(), time: time)
     }
     for second in [1.0, 12, 25] {
@@ -97,8 +98,8 @@ import Testing
 @MainActor
 @Test func stopsAfterFailure() async throws {
     let calls = DecodeLog()
-    let provider = ThumbnailProvider(interval: 1, capacity: 10) { time in
-        await calls.record(time)
+    let provider = ThumbnailProvider(interval: 1, capacity: 10) { @MainActor time in
+        calls.record(time)
         throw ThumbnailError(description: "No video to preview")
     }
     provider.request(1)

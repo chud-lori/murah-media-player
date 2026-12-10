@@ -232,7 +232,6 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
               let identity = try? identity(of: URL(fileURLWithPath: path)) else { return }
         library.recordOpen(identity)
         context.perform { try library.save() }
-        homeFeed?.refresh()
         resumeIfNeeded(identity, in: library)
     }
 

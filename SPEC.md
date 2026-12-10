@@ -4,7 +4,7 @@ Tracking epic: #3. The Electron app stays in the repo until the Swift app reache
 
 ## Why
 
-The Electron build plays through Chromium's `<video>`, which cannot decode AC3/E-AC3/DTS audio or show subtitles embedded in MKV (ASS, PGS). AVFoundation cannot open MKV at all. libmpv (FFmpeg) plays everything, so the app is Swift + AppKit/SwiftUI on top of libmpv, the same engine IINA uses. Goals: plays every common file, native feel, light on CPU, memory and disk, secure defaults, and a few features free macOS players lack.
+The Electron build plays through Chromium's `<video>`, which cannot decode AC3/E-AC3/DTS audio or show subtitles embedded in MKV (ASS, PGS). AVFoundation cannot open MKV at all. libmpv (FFmpeg) plays everything, so the app is Swift + AppKit/SwiftUI on top of libmpv. Goals: plays every common file, native feel, light on CPU, memory and disk, secure defaults, and a few features that make everyday watching easier.
 
 ## Product scope
 
@@ -21,19 +21,19 @@ The Electron build plays through Chromium's `<video>`, which cannot decode AC3/E
 | System | Media keys and Now Playing (MPRemoteCommandCenter / MPNowPlayingInfoCenter), keyboard shortcuts, sleep prevention while playing | A |
 | Memory | Resume position per file, recent files, next episode in folder | C |
 
-### Differentiators (missing or long-requested in IINA)
+### Differentiators
 
-| Issue | Feature | Why | Evidence | Package |
-| --- | --- | --- | --- | --- |
-| #8 | **Subtitle auto-sync to audio** (ffsubsync-style: voice activity from the audio, cross-correlated with subtitle on/off timing, sets `sub-delay`) | The original reason this app exists: downloaded SRTs are often seconds off. One click instead of nudging delay by hand. | iina/iina#2334 (open, asks for subsync), iina/iina#3338 (open); IINA only has manual delay | B |
-| #9 | **Night mode** (reduce loud sounds: dynamic range compression and dialogue boost via mpv `af` filters) | Late-night watching without riding the volume. Cheap: one filter chain. | iina/iina#1492 (open, +16) | B |
-| #10 | **Timeline bookmarks** (named, timestamped marks drawn on the seek bar, jump list, per file) | One of IINA's most upvoted open requests. | iina/iina#681 (open, +51), iina/iina#4989 (open, +8) | C |
-| #11 | **Skip intro and credits per show** (uses chapters named Intro/Opening/Credits when present; otherwise mark the intro once and it is skipped for every episode in that folder; "Skip" button and optional auto-skip) | Binge-watching a folder of episodes. | iina/iina#3181 (open, +9), iina/iina#3085, iina/iina#5842 | C |
-| #12 | **On-device subtitle translation** (translate the active text subtitle with Apple's Translation framework, offline after the language pack downloads, shown as a second subtitle line) | Watching with subtitles in a language you only half know; nothing leaves the Mac. | iina/iina#4949 (open, +13), iina/iina#5347 (open, +13) | B (after #8) |
+| Issue | Feature | Why | Package |
+| --- | --- | --- | --- |
+| #8 | **Subtitle auto-sync to audio** (voice activity from the audio, cross-correlated with subtitle on/off timing, sets `sub-delay`) | The original reason this app exists: downloaded SRTs are often seconds off. One click instead of nudging delay by hand. | B |
+| #9 | **Night mode** (reduce loud sounds: dynamic range compression and dialogue boost via mpv `af` filters) | Late-night watching without riding the volume. Cheap: one filter chain. | B |
+| #10 | **Timeline bookmarks** (named, timestamped marks drawn on the seek bar, jump list, per file) | Long videos have moments worth returning to; marks make them one click away. | C |
+| #11 | **Skip intro and credits per show** (uses chapters named Intro/Opening/Credits when present; otherwise mark the intro once and it is skipped for every episode in that folder; "Skip" button and optional auto-skip) | Binge-watching a folder of episodes. | C |
+| #12 | **On-device subtitle translation** (translate the active text subtitle with Apple's Translation framework, offline after the language pack downloads, shown as a second subtitle line) | Watching with subtitles in a language you only half know; nothing leaves the Mac. | B (after #8) |
 
-Also folded into C because it costs nothing once the store exists: **per-show memory** of subtitle/audio language, sub delay and intro range (iina/iina#4931, iina/iina#816 +17).
+Also folded into C because it costs nothing once the store exists: **per-show memory** of subtitle/audio language, sub delay and intro range.
 
-Rejected for now: AirPlay/Chromecast/DLNA (iina/iina#63, #126, #2173 are the most upvoted, but they need network access and a large protocol surface, against the light-and-secure goal), yt-dlp streaming (shells out to a downloaded tool), AI subtitle generation from audio (heavy model, revisit with macOS 26 SpeechAnalyzer).
+Rejected for now: casting to TVs and speakers (needs network access and a large protocol surface, against the light-and-secure goal), streaming from web pages (needs a downloaded helper tool), AI subtitle generation from audio (heavy model, revisit with macOS 26 SpeechAnalyzer).
 
 ## Architecture
 
@@ -58,9 +58,9 @@ scripts/bundle.sh            builds and signs dist-mac/Murah Player.app (package
 
 **Engine.** `MPVController` (`@MainActor @Observable`) owns one `mpv_handle`. mpv's wakeup callback schedules a drain on a background serial queue, which decodes events into `Sendable` Swift values (`MPVEvent`, `MPVNode`) and hands them to the main actor in batches. Built-in observed properties are published as plain stored properties (`position`, `duration`, `isPaused`, `tracks`, ...); `time-pos` is coalesced to 0.2 s steps so SwiftUI does not redraw every frame.
 
-**Rendering.** libmpv render API with OpenGL inside a `CAOpenGLLayer`, the approach IINA ships. Reasons: mpv has no Metal render backend (only OpenGL, software and D3D11 in `render.h`); `--wid` embedding is not supported for the macOS GPU backends; the software render API costs CPU. OpenGL is deprecated but still works on macOS 15, VideoToolbox hwdec interops through IOSurface, and `kCGLPFASupportsAutomaticGraphicsSwitching` keeps dual-GPU Macs on the integrated GPU. `GL_SILENCE_DEPRECATION` is set per target. `MPV_RENDER_PARAM_ADVANCED_CONTROL` is deliberately off: with it the core blocks until the render thread services updates, which stalls playback when the layer is not drawing (found while writing the offscreen render test).
+**Rendering.** libmpv render API with OpenGL inside a `CAOpenGLLayer`. Reasons: mpv has no Metal render backend (only OpenGL, software and D3D11 in `render.h`); `--wid` embedding is not supported for the macOS GPU backends; the software render API costs CPU. OpenGL is deprecated but still works on macOS 15, VideoToolbox hwdec interops through IOSurface, and `kCGLPFASupportsAutomaticGraphicsSwitching` keeps dual-GPU Macs on the integrated GPU. `GL_SILENCE_DEPRECATION` is set per target. `MPV_RENDER_PARAM_ADVANCED_CONTROL` is deliberately off: with it the core blocks until the render thread services updates, which stalls playback when the layer is not drawing (found while writing the offscreen render test).
 
-**Secure defaults** (`MPVController.defaultOptions`): no user `mpv.conf`, no Lua scripts, no OSC, no yt-dlp hook, no stats/console/select/commands/context-menu scripts, no terminal, no mpv key bindings. The app makes no network requests; anything that needs network must say so in its package section. No shell-outs; tests use `Process` with fixed arguments only.
+**Secure defaults** (`MPVController.defaultOptions`): no user `mpv.conf`, no Lua scripts, no OSC, no web-video download hook, no stats/console/select/commands/context-menu scripts, no terminal, no mpv key bindings. The app makes no network requests; anything that needs network must say so in its package section. No shell-outs; tests use `Process` with fixed arguments only.
 
 ### Foundation interfaces (frozen; change only by agreement in the epic)
 
@@ -93,7 +93,7 @@ Each package owns the files listed and may create new files only inside its dire
 
 Owns: `Sources/MurahPlayer/Features/UI/**`, `Sources/MurahCore/Thumbnails/**`, `Tests/MurahCoreTests/ThumbnailTests.swift`.
 Consumes: `MPVController` published state and commands, `PlayerContext.markers`, `osdMessage`, `window`.
-Delivers: auto-hiding control bar (play/pause, seek bar with markers and hover thumbnail, time, volume, speed, track buttons that open B's menus via mpv properties), OSD, Playback and View menus with IINA-like shortcuts (space, arrows, shift-arrows, `[`/`]` speed, `f` fullscreen, `m` mute, `s` screenshot, `.`/`,` frame step), aspect-correct window sizing from `video-params`, float on top, Picture in Picture, media keys and Now Playing, sleep prevention while playing (IOPMAssertion), idle screen with "Open..." when nothing is loaded.
+Delivers: auto-hiding control bar (play/pause, seek bar with markers and hover thumbnail, time, volume, speed, track buttons that open B's menus via mpv properties), OSD, Playback and View menus with standard player shortcuts (space, arrows, shift-arrows, `[`/`]` speed, `f` fullscreen, `m` mute, `s` screenshot, `.`/`,` frame step), aspect-correct window sizing from `video-params`, float on top, Picture in Picture, media keys and Now Playing, sleep prevention while playing (IOPMAssertion), idle screen with "Open..." when nothing is loaded.
 Notes: thumbnails via CFFmpeg keyframe decode at small size into an in-memory cache, never a second full mpv. Public-API PiP needs frames as `CVPixelBuffer`s for `AVSampleBufferDisplayLayer`; if that costs too much CPU, ship "float on top mini window" and note PiP as follow-up. Overlay `NSHostingView`s must not swallow clicks meant for the window outside the controls.
 Acceptance: `swift build` with no warnings; `ThumbnailTests` decodes a thumbnail at t=3 s from the fixture MKV at the requested size; time formatting unit tests; manual checklist in the PR: shortcuts, fullscreen, controls hide after 2 s idle, media keys pause.
 

@@ -2,7 +2,7 @@ import AppKit
 import MurahCore
 import OpenGL.GL3
 
-/// Draws mpv frames through the libmpv render API into a CAOpenGLLayer, the approach IINA uses.
+/// Draws mpv frames through the libmpv render API into a CAOpenGLLayer.
 final class VideoLayer: CAOpenGLLayer, @unchecked Sendable {
     private let cglPixelFormat: CGLPixelFormatObj
     private let cglContext: CGLContextObj

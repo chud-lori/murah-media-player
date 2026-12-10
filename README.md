@@ -14,21 +14,22 @@ Apple's own AVFoundation does not help: it cannot open MKV at all. So the player
 ## Features
 
 - Plays every container and codec FFmpeg handles, including MKV with AC3/DTS audio, with hardware decoding through VideoToolbox.
-- Subtitles: embedded ASS/SSA/PGS/SRT, sidecar SRT files loaded automatically, add a subtitle file, track picker, delay, size and position.
-- Audio track picker, delay, volume and mute.
-- Playback: seek with thumbnail preview, speed, frame step, A-B loop, screenshots.
-- Window: fullscreen, float on top, auto-hiding controls, media keys and Now Playing, no sleep while playing.
-- Resume where you left off, recent files, and the next episode in the folder.
+- Subtitles: embedded ASS/SSA/PGS/SRT, sidecar SRT files loaded automatically, add a subtitle file, track picker, delay, size and position, and an option to prefer subtitle files over embedded ones.
+- Audio: track picker, delay, volume and mute.
+- Playback: seek with a thumbnail preview, speed, frame step, A-B loop, screenshots to the Desktop.
+- Window: sized to the video, full screen, float on top, a mini player (a small floating window in the corner of the screen), and controls that hide after 2 seconds.
+- System: media keys and Now Playing, and the Mac stays awake while a video plays.
+- Memory: resume where you left off, a continue-watching list on the start screen, the next episode in the folder, and per-show subtitle and audio language and subtitle delay.
 
 Beyond the basics:
 
-- **Subtitle auto-sync.** Lines up a subtitle that is a few seconds off by matching it against the speech in the audio track, in one click.
+- **Subtitle auto-sync.** Lines up a subtitle file that is a few seconds off by matching it against the speech in the audio track, in one click.
 - **Night mode.** Compresses loud sounds and lifts dialogue for late-night watching.
-- **Timeline bookmarks.** Named marks on the seek bar, saved per file.
-- **Skip intro and credits per show.** Uses chapters when the file has them; otherwise mark the intro once and it is skipped for every episode in that folder.
-- **On-device subtitle translation.** Translates the current subtitle with Apple's Translation framework. After the language pack downloads it works offline, and the text never leaves the Mac.
+- **Timeline bookmarks.** Named marks on the seek bar, saved per file, with a jump list.
+- **Skip intro and credits per show.** Uses chapters named Intro, Opening, Credits and similar when the file has them; otherwise mark the intro once and it is offered for every episode in that folder. Auto-skip is optional.
+- **On-device subtitle translation** (macOS 15 or later). Translates the current text subtitle with Apple's Translation framework. The first time you pick a language, macOS asks to download its language pack; after that it works offline and the text never leaves the Mac.
 
-Private by default: the app makes no network requests and does not load mpv config files or scripts.
+Private by default: the app makes no network requests of its own and does not load mpv config files or scripts.
 
 ## Install
 
@@ -82,17 +83,48 @@ Without those secrets the release is signed ad-hoc.
 
 ## Keyboard shortcuts
 
+Playback and View:
+
 | Key | Action |
 | --- | --- |
 | Space | Play or pause |
-| Left / Right | Seek back / forward |
-| Shift + Left / Right | Seek back / forward further |
+| Left / Right | Back / forward 5 seconds |
+| Shift + Left / Right | Back / forward 30 seconds |
+| , / . | Previous / next frame |
 | [ / ] | Slower / faster |
-| . / , | Next / previous frame |
-| F | Fullscreen |
-| M | Mute |
+| Delete | Normal speed |
+| L | A-B loop: set start, set end, clear |
 | S | Screenshot |
-| Cmd + O | Open a file |
+| Up / Down | Volume up / down |
+| M | Mute |
+| F | Full screen |
+| Shift + T | Float on top |
+| Ctrl + Cmd + P | Mini player |
+| Cmd + 0 / 1 / 2 | Half, normal or double size |
+
+Subtitles and Audio:
+
+| Key | Action |
+| --- | --- |
+| Z / X | Subtitle delay -0.1 / +0.1 s |
+| Shift + Z | Reset subtitle delay |
+| Option + Cmd + S | Sync subtitles to the audio |
+| Shift + G / Shift + F | Bigger / smaller subtitles |
+| R / Shift + R | Move subtitles up / down |
+| Ctrl + - / Ctrl + = | Audio delay -0.1 / +0.1 s |
+| Ctrl + 0 | Reset audio delay |
+| N | Night mode |
+
+Library:
+
+| Key | Action |
+| --- | --- |
+| Shift + Cmd + N | Next episode |
+| Cmd + B | Add bookmark |
+| Option + Cmd + Left / Right | Previous / next bookmark |
+| Cmd + K | Skip intro or credits |
+
+Cmd + O opens a file. Double-click the video to toggle full screen.
 
 ## Project layout
 
@@ -108,4 +140,4 @@ build/icon.svg         app icon source; bundle.sh renders the .icns from it
 
 ## License
 
-ISC
+ISC, see [LICENSE](LICENSE).

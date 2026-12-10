@@ -152,9 +152,9 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
             if entries.isEmpty { menu.addItem(disabledItem("Nothing to Continue")) }
         case recentMenu:
             let entries = library?.recentlyPlayed() ?? []
-            menu.items = entries.map { record in
-                let url = URL(fileURLWithPath: record.identity.path)
-                return ClosureMenuItem(title: url.lastPathComponent) { [weak self] in self?.context.open([url]) }
+            let urls = entries.map { URL(fileURLWithPath: $0.identity.path) }
+            menu.items = zip(urls, RecentMenu.titles(for: urls)).map { url, title in
+                ClosureMenuItem(title: title) { [weak self] in self?.context.open([url]) }
             }
             if !entries.isEmpty { menu.addItem(.separator()) }
             menu.addItem(entries.isEmpty ? disabledItem("Clear Menu") : ClosureMenuItem(title: "Clear Menu") { [weak self] in self?.clearRecent() })

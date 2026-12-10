@@ -91,3 +91,25 @@ public final class HomeFeed: HomeFeedProviding {
             thumbnail: FileManager.default.fileExists(atPath: thumbnail.path) ? thumbnail : nil)
     }
 }
+
+/// Titles for File > Open Recent.
+public enum RecentMenu {
+    /// File names, with as many trailing folder names as it takes to tell apart files that share one,
+    /// e.g. `Episode 1.mkv · Show A/Season 1`.
+    public static func titles(for urls: [URL]) -> [String] {
+        let names = urls.map(\.lastPathComponent)
+        let folders = urls.map { Array($0.deletingLastPathComponent().pathComponents.dropFirst()) }
+        var titles = names
+        for name in Set(names) {
+            let group = names.indices.filter { names[$0] == name }
+            guard group.count > 1 else { continue }
+            let deepest = group.map { folders[$0].count }.max() ?? 0
+            var depth = 1
+            while depth < deepest, Set(group.map { folders[$0].suffix(depth) }).count < group.count { depth += 1 }
+            for i in group where !folders[i].isEmpty {
+                titles[i] = "\(name) · \(folders[i].suffix(depth).joined(separator: "/"))"
+            }
+        }
+        return titles
+    }
+}

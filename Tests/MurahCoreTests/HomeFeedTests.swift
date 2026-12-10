@@ -175,6 +175,30 @@ func clampsProgress(position: Double, duration: Double, expected: Double) {
     #expect(reloaded.recentlyPlayed().map(\.identity) == [videos[2].identity])
 }
 
+// MARK: Open Recent
+
+@Test func recentMenuNamesFoldersOnlyWhenFileNamesCollide() {
+    let urls = [
+        "/Videos/Show A/Episode 1.mkv",
+        "/Videos/Show B/Episode 1.mkv",
+        "/Videos/Show A/Episode 2.mkv",
+        "/TV/Show C/Season 1/Pilot.mkv",
+        "/TV/Show D/Season 1/Pilot.mkv",
+        "/Season 1/Pilot.mkv",
+        "/Pilot.mkv",
+    ].map { URL(fileURLWithPath: $0) }
+    #expect(RecentMenu.titles(for: urls) == [
+        "Episode 1.mkv · Show A",
+        "Episode 1.mkv · Show B",
+        "Episode 2.mkv",
+        "Pilot.mkv · Show C/Season 1",
+        "Pilot.mkv · Show D/Season 1",
+        "Pilot.mkv · Season 1",
+        "Pilot.mkv",
+    ])
+    #expect(RecentMenu.titles(for: []).isEmpty)
+}
+
 // MARK: Thumbnails
 
 @Test func thumbnailRegeneratesOnlyAfterMovingMoreThan30Seconds() async throws {

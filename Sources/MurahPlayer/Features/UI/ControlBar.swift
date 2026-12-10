@@ -266,25 +266,3 @@ struct OSDView: View {
         .animation(.easeOut(duration: 0.15), value: context.osdMessage)
     }
 }
-
-struct IdlePrompt: View {
-    let model: ControlsModel
-
-    var body: some View {
-        if model.isIdle {
-            VStack(spacing: 12) {
-                Image(systemName: "play.rectangle")
-                    .font(.system(size: 40, weight: .light))
-                    .foregroundStyle(.white.opacity(0.35))
-                Text("Drop a video here")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.8))
-                Button("Open...") {
-                    NSApp.sendAction(#selector(AppDelegate.openDocument(_:)), to: nil, from: nil)
-                }
-                .controlSize(.large)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}

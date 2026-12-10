@@ -36,12 +36,6 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
     /// Files whose resume position went in as a load option; others are resumed when they load.
     private var startApplied: Set<String> = []
 
-    private lazy var continueView: NSView = {
-        let view = NSHostingView(rootView: ContinueWatchingView(model: model) { [weak self] url in self?.context.open([url]) })
-        view.isHidden = true
-        return view
-    }()
-
     private lazy var skipView: NSView = {
         let view = NSHostingView(rootView: SkipButton(model: model) { [weak self] in self?.skipCurrent() })
         view.isHidden = true
@@ -91,7 +85,7 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
         }
     }
 
-    private lazy var overlayView = LibraryOverlayView(continuePanel: continueView, skipButton: skipView)
+    private lazy var overlayView = LibraryOverlayView(skipButton: skipView)
 
     var overlays: [NSView] { [overlayView] }
 
@@ -242,8 +236,6 @@ final class LibraryFeature: NSObject, PlayerFeature, NSMenuDelegate {
 
     private func idleChanged(_ idle: Bool) {
         isIdle = idle
-        model.entries = idle ? library?.continueWatching() ?? [] : []
-        continueView.isHidden = model.entries.isEmpty
         if idle { homeFeed?.refresh() }
         updateTimer()
     }

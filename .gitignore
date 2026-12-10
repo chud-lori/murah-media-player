@@ -10,3 +10,10 @@ build/icon.png
 *.swp
 *.swo
 *~
+
+# Swift
+.build/
+.swiftpm/
+dist-mac/
+*.p12
+*.p12.password

@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  HOMEBREW_NO_INSTALL_CLEANUP: '1'
+
+jobs:
+  macos:
+    name: Build the macOS DMG
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install libmpv and bundling tools
+        run: brew install mpv dylibbundler librsvg
+
+      # Stable signing identity so macOS privacy grants survive updates (scripts/macos-signing-cert.sh).
+      - name: Import signing certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERT_P12" ]; then
+            echo "::warning::MACOS_CERT_P12 secret not set, the app will be signed ad-hoc"
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PASS=$(openssl rand -hex 16)
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC" >/dev/null
+          # codesign only finds identities in the search list
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+
+      - name: Bundle the app
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            export VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          scripts/bundle.sh
+
+      # The signing key is only needed by bundle.sh, so it leaves the runner before anything else runs.
+      - name: Delete the signing keychain
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/signing.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/signing.keychain-db"
+          fi
+
+      - name: Test the bundled dylibs
+        run: scripts/test-bundle.sh
+
+      - name: Check the signature and version
+        run: |
+          APP="dist-mac/Murah Player.app"
+          codesign -dv "$APP"
+          codesign -d -r- "$APP"
+          VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
+          echo "bundle version: $VERSION"
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$VERSION" != "${GITHUB_REF_NAME#v}" ]]; then
+            echo "::error::bundle version '$VERSION' does not match tag '$GITHUB_REF_NAME'"
+            exit 1
+          fi
+
+      - name: Build the DMG
+        run: scripts/dmg.sh
+
+      - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          files: dist-mac/Murah-Player-*.dmg
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+
+      - name: Upload as workflow artifact (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Murah-Player-dmg
+          path: dist-mac/Murah-Player-*.dmg

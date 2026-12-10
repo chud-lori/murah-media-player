@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Only the latest commit on a branch or PR needs a result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  HOMEBREW_NO_INSTALL_CLEANUP: '1'
+
+jobs:
+  build:
+    name: Build, test and bundle
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install libmpv and bundling tools
+        run: brew install mpv dylibbundler librsvg
+
+      - name: swift build
+        run: swift build
+
+      - name: swift test
+        run: swift test
+
+      - name: Bundle the app
+        run: scripts/bundle.sh
+
+      # The same engine tests, run against the dylibs that ship inside the app.
+      - name: Test the bundled dylibs
+        run: scripts/test-bundle.sh
+
+      - name: Zip the app
+        run: ditto -c -k --keepParent "dist-mac/Murah Player.app" dist-mac/Murah-Player.zip
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Murah-Player
+          path: dist-mac/Murah-Player.zip
